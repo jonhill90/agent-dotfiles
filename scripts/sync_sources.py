@@ -82,17 +82,19 @@ def _raw_link_matches_path(
     link_path: Path, expected_parent: Path, name: str, home: Path
 ) -> bool:
     """True iff `link_path` is a symlink whose direct os.readlink() target
-    (normalized lexically without dereferencing any leaf symlink) equals
-    `expected_parent / name`, AND `expected_parent` contains no symlink
-    components under `home`."""
+    has no '..' traversal segments (preventing normpath collapse across
+    intermediate symlinks), matches `expected_parent / name` directly, AND
+    whose real resolved path equals `home.resolve() / rel_parent / name`
+    with zero symlink components under `home`."""
     if not link_path.is_symlink():
         return False
     if not no_symlink_components_under(home, expected_parent):
         return False
     raw_target = Path(os.readlink(link_path))
     if not raw_target.is_absolute():
-        raw_target = link_path.parent / raw_target
-    raw_norm = Path(os.path.normpath(str(raw_target)))
+        return False
+    if ".." in raw_target.parts or "." in raw_target.parts:
+        return False
     home_resolved = home.resolve(strict=False)
     try:
         rel_parent = expected_parent.relative_to(home)
@@ -101,11 +103,11 @@ def _raw_link_matches_path(
             rel_parent = expected_parent.relative_to(home_resolved)
         except ValueError:
             return False
-    expected_variants = {
-        Path(os.path.normpath(str(home / rel_parent / name))),
-        Path(os.path.normpath(str(home_resolved / rel_parent / name))),
-    }
-    return raw_norm in expected_variants
+    expected_resolved = home_resolved / rel_parent / name
+    expected_variants = {home / rel_parent / name, expected_resolved}
+    if raw_target not in expected_variants:
+        return False
+    return link_path.resolve(strict=False) == expected_resolved
 
 
 class SourcesMixin:

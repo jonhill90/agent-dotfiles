@@ -621,3 +621,31 @@ class NativeSourceSyncTests(SyncTestCase):
         self.assertEqual(self.syncer.apply(), 0)
         self.assertTrue(canonical_link.is_symlink())
         self.assertEqual(canonical_link.resolve(), user_target.resolve())
+
+    def test_dotdot_symlink_traversal_in_harness_link_is_never_claimed_or_unlinked(
+        self,
+    ) -> None:
+        self._configure_local_source()
+        ext_root = self.root / "external"
+        user_target = ext_root / "github-cli"
+        user_target.mkdir(parents=True)
+        (user_target / "SKILL.md").write_text("user skill\n", encoding="utf-8")
+        (ext_root / "sub").mkdir()
+
+        canonical_root = self.home / ".agents" / "skills"
+        canonical_root.mkdir(parents=True)
+        (canonical_root / "jump").symlink_to(ext_root / "sub")
+
+        claude_skills = self.home / ".claude" / "skills"
+        claude_skills.mkdir(parents=True)
+        tricky_link = claude_skills / "github-cli"
+        tricky_link.symlink_to(canonical_root / "jump" / ".." / "github-cli")
+
+        self.assertEqual(self.syncer.apply(), 0)
+        self.assertNotIn(
+            "github-cli",
+            self.syncer.state.get("harness_skill_links", {}).get("claude", []),
+        )
+        self.assertEqual(self.syncer.remove(), 0)
+        self.assertTrue(tricky_link.is_symlink())
+        self.assertEqual(tricky_link.resolve(), user_target.resolve())
