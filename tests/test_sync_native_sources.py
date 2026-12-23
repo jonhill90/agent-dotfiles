@@ -592,3 +592,32 @@ class NativeSourceSyncTests(SyncTestCase):
         self.assertEqual(self.syncer.apply(), 0)
         self.assertTrue(canonical_link.is_symlink())
         self.assertEqual(canonical_link.resolve(), user_target.resolve())
+        # Independent Claude symlink pointing to the same user dir must NOT be
+        # claimed by apply() or deleted by remove().
+        self.assertNotIn(
+            "github-cli",
+            self.syncer.state.get("harness_skill_links", {}).get("claude", []),
+        )
+        self.assertEqual(self.syncer.remove(), 0)
+        self.assertTrue((self.home / ".claude" / "skills" / "github-cli").is_symlink())
+        self.assertTrue(canonical_link.is_symlink())
+
+    def test_symlinked_claude_skills_root_does_not_qualify_for_legacy_migration(
+        self,
+    ) -> None:
+        self._configure_local_source()
+        external_parent = self.root / "external-claude-skills"
+        user_target = external_parent / "github-cli"
+        user_target.mkdir(parents=True)
+        (user_target / "SKILL.md").write_text("user target\n", encoding="utf-8")
+
+        (self.home / ".claude").mkdir(parents=True)
+        (self.home / ".claude" / "skills").symlink_to(external_parent)
+        (self.home / ".agents" / "skills").mkdir(parents=True)
+        canonical_link = self.home / ".agents" / "skills" / "github-cli"
+        canonical_link.symlink_to(user_target)
+
+        self.syncer.state["neutral_skills"] = ["github-cli"]
+        self.assertEqual(self.syncer.apply(), 0)
+        self.assertTrue(canonical_link.is_symlink())
+        self.assertEqual(canonical_link.resolve(), user_target.resolve())

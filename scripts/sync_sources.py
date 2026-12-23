@@ -78,6 +78,36 @@ def _validate_skill_tree_symlinks(src_root: Path) -> None:
                 )
 
 
+def _raw_link_matches_path(
+    link_path: Path, expected_parent: Path, name: str, home: Path
+) -> bool:
+    """True iff `link_path` is a symlink whose direct os.readlink() target
+    (normalized lexically without dereferencing any leaf symlink) equals
+    `expected_parent / name`, AND `expected_parent` contains no symlink
+    components under `home`."""
+    if not link_path.is_symlink():
+        return False
+    if not no_symlink_components_under(home, expected_parent):
+        return False
+    raw_target = Path(os.readlink(link_path))
+    if not raw_target.is_absolute():
+        raw_target = link_path.parent / raw_target
+    raw_norm = Path(os.path.normpath(str(raw_target)))
+    home_resolved = home.resolve(strict=False)
+    try:
+        rel_parent = expected_parent.relative_to(home)
+    except ValueError:
+        try:
+            rel_parent = expected_parent.relative_to(home_resolved)
+        except ValueError:
+            return False
+    expected_variants = {
+        Path(os.path.normpath(str(home / rel_parent / name))),
+        Path(os.path.normpath(str(home_resolved / rel_parent / name))),
+    }
+    return raw_norm in expected_variants
+
+
 class SourcesMixin:
     def sources_cache_dir(self) -> Path:
         return self.home / ".agent-dotfiles" / "sources"
@@ -361,17 +391,9 @@ class SourcesMixin:
         claude_skills = self.home / ".claude" / "skills"
 
         def is_exact_legacy_symlink(path: Path, skill_name: str) -> bool:
-            if not path.is_symlink():
+            if not _raw_link_matches_path(path, claude_skills, skill_name, self.home):
                 return False
-            raw_target = Path(os.readlink(path))
-            if not raw_target.is_absolute():
-                raw_target = path.parent / raw_target
-            expected_raw = claude_skills / skill_name
-            expected_norm = claude_skills.resolve(strict=False) / skill_name
-            raw_norm = raw_target.parent.resolve(strict=False) / raw_target.name
-            if raw_norm not in (expected_raw, expected_norm):
-                return False
-            return not expected_raw.is_symlink()
+            return not (claude_skills / skill_name).is_symlink()
 
         if not no_symlink_components_under(self.home, canonical_root):
             return False, [
@@ -492,10 +514,13 @@ class SourcesMixin:
         return True, []
 
     def _symlink_points_to_canonical(self, link_path: Path, canonical: Path) -> bool:
-        """True iff `link_path` is a symlink currently targeting `canonical`."""
-        if not link_path.is_symlink():
+        """True iff `link_path` is a symlink whose direct os.readlink() target
+        points to our canonical `~/.agents/skills/<name>` directory."""
+        if not _raw_link_matches_path(
+            link_path, canonical.parent, canonical.name, self.home
+        ):
             return False
-        return link_path.resolve(strict=False) == canonical.resolve(strict=False)
+        return not canonical.is_symlink()
 
     def sync_harness_skill_links(
         self, profile: str | None = None, dry_run: bool = False
