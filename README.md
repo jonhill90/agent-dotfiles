@@ -1,48 +1,47 @@
 # agent-dotfiles
 
-Dotfiles for AI coding agents: one versioned repo that makes any machine,
-running any supported harness, behave like the same agent.
+Dotfiles for AI coding agents: one versioned repository that makes any macOS or
+Linux machine, running any supported harness, behave like the same agent.
 
-Canonical instructions, hooks, agents, settings, and MCP declarations are
-managed here and deployed at user scope by a pure Python 3 stdlib sync engine
-(`scripts/sync.py`) backed by SHA-pinned git skill sources (`sources.json`) —
-with zero third-party runtime dependencies.
-Product requirements: [docs/PRD.md](docs/PRD.md); technical design:
-[docs/SPEC.md](docs/SPEC.md).
+Canonical instructions, hooks, agents, settings, and public MCP declarations
+live here and deploy at user scope through a pure Python 3 standard-library
+sync engine (`scripts/sync.py`) backed by SHA-pinned git skill sources
+(`sources.json`) — zero third-party runtime dependencies.
 
-**Repositories in this ecosystem (#9, #10):**
+## Architecture
 
-| Repository | Owns |
-|---|---|
-| `jonhill90/agent-dotfiles` (this repo) | canonical instructions, overlays, hooks, agents, settings, public MCP config, native sync engine (`scripts/sync.py`), SHA-pinned `sources.json`, and the skill *roster* (`settings/default-skills.txt`) — not skill content |
-| [`jonhill90/skills`](https://github.com/jonhill90/skills) | portable public Agent Skills content, individually installable |
-| `jonhill90/agent-evals` (private) | behavioral scenarios, counter-scenarios, harness runners, results/transcripts, scoring/arming tools, eval methodology |
+```mermaid
+flowchart LR
+  subgraph repo["jonhill90/agent-dotfiles"]
+    SRC["sources.json<br/>(40-char SHA pins)"]
+    ROSTER["settings/default-skills.txt<br/>(roster + benched)"]
+    INSTR["instructions/<br/>global + overlays"]
+    CFG["hooks/ · settings/ · agents/"]
+  end
 
-This repository declares its skill source(s) as SHA-pinned git entries in
-`sources.json` rather than vendoring skill content — it does not contain a
-`skills/` directory.
+  SYNC["scripts/sync.py<br/>(Python 3 stdlib · mac | jumpbox)"]
+  CACHE["~/.agent-dotfiles/sources/<br/>(verified git checkouts)"]
+  CANON["~/.agents/skills/<br/>(canonical skill store)"]
 
-## Supported Harnesses & Profiles
+  subgraph harnesses["User-Scope Harness Surfaces"]
+    AGY["Antigravity (agy)<br/>~/.gemini/config/skills/ · GEMINI.md"]
+    CC["Claude Code<br/>~/.claude/skills/ · CLAUDE.md · settings.json"]
+    CX["Codex<br/>~/.codex/skills/ · AGENTS.md · config.toml"]
+    HM["Hermes<br/>~/.hermes/skills/ · AGENTS.md"]
+    OPT["Optional when present<br/>Copilot (~/.copilot) · Pi (~/.pi/agent)"]
+  end
 
-First-class multi-harness stack across `mac` and `jumpbox` profiles:
+  SRC --> SYNC
+  ROSTER --> SYNC
+  INSTR --> SYNC
+  CFG --> SYNC
+  SYNC -->|"git fetch + HEAD verify"| CACHE
+  CACHE -->|"atomic copy (rostered only)"| CANON
+  CANON -->|"symlinks (foreign preserved)"| AGY & CC & CX & HM
+  SYNC -->|"compiled instructions + merged settings/MCP"| AGY & CC & CX & HM & OPT
+```
 
-| Harness | Skills Path (symlinked from `~/.agents/skills/`) | Root Instruction File |
-|---|---|---|
-| **Antigravity (`agy`)** | `~/.gemini/config/skills/` | `~/.gemini/GEMINI.md` |
-| **Claude Code** | `~/.claude/skills/` | `~/.claude/CLAUDE.md` |
-| **Codex** | `~/.codex/skills/` | `~/.codex/AGENTS.md` |
-| **Hermes** | `~/.hermes/skills/` | `~/.hermes/AGENTS.md` |
-
-Optional legacy/companion harnesses (`copilot`, `pi`) continue to be updated
-when their directories exist on disk.
-
-- `--profile mac`: full desktop profile (includes desktop/browser Claude plugins).
-- `--profile jumpbox`: headless Linux profile (omits GUI/browser-only Claude plugins).
-
-## Install the Harness
-
-On a new machine, clone and run the bootstrap or invoke `scripts/sync.py`
-directly:
+## Quickstart
 
 ```bash
 git clone https://github.com/jonhill90/agent-dotfiles.git
@@ -51,166 +50,66 @@ cd agent-dotfiles
 # Preview every planned change without modifying $HOME
 python3 scripts/sync.py apply --profile mac --dry-run
 
-# Apply for macOS or headless Linux jumpbox
+# Apply for macOS desktop or headless Linux jumpbox
 ./install.sh --profile mac        # or: ./install.sh --profile jumpbox
 python3 scripts/sync.py status
 python3 scripts/sync.py doctor
 ```
 
-**It does not prompt for MCP credentials** — set `CONTEXT7_API_KEY` in
-`~/.zshrc.local` if you use Context7; `doctor` warns when it is unset.
-Private or self-hosted MCP endpoints (such as a personal `hub-mcp` server)
-stay in machine-local harness config rather than this public repository.
+- `--profile mac`: full desktop profile (includes desktop/browser Claude plugins).
+- `--profile jumpbox`: headless Linux profile (omits GUI/browser-only Claude plugins).
+- **No credential prompts:** set `CONTEXT7_API_KEY` in `~/.zshrc.local` if you use
+  Context7; `doctor` warns when unset. Private or self-hosted MCP endpoints stay
+  in machine-local config, never in this public repository.
 
-## Foreign Skill & Hand-Authored File Preservation
+## Supported Harnesses
 
-`scripts/sync.py` is strictly ownership-scoped:
+| Harness | Sync Tier | Skills Surface | Root Instruction File(s) |
+|---|---|---|---|
+| **Antigravity (`agy`)** | First-class | `~/.gemini/config/skills/` (symlinked) | `~/.gemini/GEMINI.md`, `~/.gemini/antigravity-cli/AGENTS.md` |
+| **Claude Code** | First-class | `~/.claude/skills/` (symlinked) | `~/.claude/CLAUDE.md` |
+| **Codex** | First-class | `~/.codex/skills/` (symlinked) | `~/.codex/AGENTS.md` |
+| **Hermes** | First-class | `~/.hermes/skills/` (symlinked) | `~/.hermes/AGENTS.md` |
+| **GitHub Copilot** | Optional (when `~/.copilot` exists) | Reads `~/.agents/skills/` | `~/.copilot/AGENTS.md`, `~/.copilot/copilot-instructions.md` |
+| **Pi** | Optional (when `~/.pi` exists) | Reads `~/.agents/skills/` | `~/.pi/agent/AGENTS.md` |
+| **OpenCode / Oh My Pi (`omp`)** | Interop via `~/.agents/skills/` | Reads `~/.agents/skills/` | Not written by `sync.py` (hand-authored files untouched) |
 
-- **Canonical skills** are synced into `~/.agents/skills/` and symlinked into
-  `~/.claude/skills/`, `~/.codex/skills/`, `~/.gemini/config/skills/`, and
-  `~/.hermes/skills/`.
-- **Foreign/external skills** (such as `rex`, `herdr`, `t3-code`, `orca-cli`,
-  `orchestration`, `remote-agent-harnesses`, `cua-driver`,
-  `prompt-context-compiler`, or any skill installed by another tool) are never
-  overwritten, never deleted, and never flagged as errors by `apply`, `doctor`,
-  or `remove`.
-- **Hand-authored root files** (any existing root instruction file without the
-  `SYNC_MARKER` header) are preserved untouched; `sync.py` prints `[skip]`
-  instead of overwriting them.
-- **Settings and hooks** merge by key/entry ownership: foreign keys, foreign
-  disabled-skill entries, and foreign Claude `PreToolUse` hooks survive every
-  `apply` and `remove`.
+Full manifest, profile, and preservation details: [docs/reference/sync-and-profiles.md](docs/reference/sync-and-profiles.md).
 
-## Install Individual Skills
+## Ownership & Preservation Guarantees
 
-Skill content lives in [`jonhill90/skills`](https://github.com/jonhill90/skills),
-not here. Browse and select from the public collection directly:
+`scripts/sync.py` is strictly ownership-scoped (tracked in `~/.agent-dotfiles/state.json`):
 
-```bash
-npx skills add jonhill90/skills
-npx skills add jonhill90/skills --skill primer
-```
+- **Foreign skills** installed by other tools are never overwritten, deleted, or flagged as errors by `apply`, `doctor`, or `remove`.
+- **Hand-authored root files** lacking `SYNC_MARKER` are preserved untouched (`[skip]`).
+- **Foreign settings keys, disabled-skill entries, and Claude `PreToolUse` hooks** survive every `apply` and `remove`.
 
-## Repository Model
+## Repository Layout
 
-```text
-sources.json     SHA-pinned git skill sources (pure JSON, stdlib-parsed)
-instructions/    Canonical global agent instructions + per-harness overlays
-agents/          Reusable agent definitions
-hooks/           Canonical hook scripts, harness-agnostic
-settings/        Sync-managed config fragments (claude, copilot, pi, mcp)
-                 plus default-skills.txt, the per-harness skill roster
-scripts/         Native stdlib sync engine, repository validation, docs lint,
-                 static-context measurement
-tests/           Unit suite for scripts/ (behavioral evals live in the
-                 private jonhill90/agent-evals repository — see #10)
-docs/            Living product, architecture, and memory documentation
-.claude/         Claude-specific repo-development configuration and hooks
-.github/         GitHub Copilot instructions and repository automation
-```
-
-Canonical content lives in the top-level directories. Deployment is owned by
-`scripts/sync.py`: it fetches SHA-pinned git sources into
-`~/.agent-dotfiles/sources/`, copies rostered skills atomically into
-`~/.agents/skills/`, symlinks them into each active harness's skill directory,
-compiles `instructions/global.instructions.md` + overlays natively, installs
-the global `no-coauthor-trailer` git hook, and merges settings and MCP config.
-
-## Skill Sources
-
-`sources.json` declares each skill source pinned to an immutable 40-character
-commit SHA — never a branch or tag name (`scripts/validate_repository.py`'s
-`validate_skill_source_pins` enforces this):
-
-```json
-{
-  "version": 1,
-  "sources": [
-    {
-      "name": "skills-public",
-      "git": "https://github.com/jonhill90/skills.git",
-      "ref": "<40-char-commit-sha>",
-      "skills_path": "skills"
-    }
-  ]
-}
-```
-
-During `sync.py apply`, each source is fetched into
-`~/.agent-dotfiles/sources/<name>` and checked out detached at `ref`. The sync
-engine verifies the checked-out `HEAD` matches the exact 40-character SHA
-before copying any skill (fail-closed). If the cache is already at `ref`, no
-network call is needed.
-
-## Where a Skill Belongs
-
-Decide this before writing anything. Most skills do **not** belong in this
-repository, and nothing here should ever be copied into a project.
-
-| Situation | Where it goes | Evidence bar |
-|---|---|---|
-| Useful in every project, every day, and shareable | author it in `jonhill90/skills`, roster it here (`settings/default-skills.txt`) | **applies** |
-| Only true in one repository | that repo's `.claude/skills/` or `.agents/skills/` | none |
-| Needed once, or maintained by someone else | project-local `npx skills add <owner/repo> --skill <name>` | none |
-
-### Project skills
-
-Put them in the project, next to the code they describe:
-
-```text
-your-project/
-├── .claude/skills/deploy-widget/SKILL.md
-└── .agents/skills/deploy-widget/SKILL.md
-```
-
-They travel with the repository, teammates get them by cloning, and they cost
-nothing in any other project.
-
-## Core Workflow Skills
-
-The default roster is `settings/default-skills.txt` — currently a flat list of
-thirteen names. Per-harness sections (`[claude]`, `[codex]`, `[antigravity]`,
-`[hermes]`, `[copilot]`, `[pi]`) and `[benched]` with explicit reasons are
-supported and validated.
-
-| Skill | Purpose |
+| Path | Owns |
 |---|---|
-| `create-skill` | Design and validate portable skills with progressive disclosure |
-| `failing-test-first` | Reproduce a bug with a failing test before fixing it |
-| `github-cli` | Pull requests, issues, workflows, releases via `gh` |
-| `linear` | Linear issues and projects via the Linear CLI |
-| `memory-conventions` | Read and write durable memory with stable IDs and provenance |
-| `obsidian` | Notes, vaults and daily notes via the Obsidian CLI |
-| `safe-deletion` | Verify contents match their described purpose before deleting |
-| `tmux` | Operate persistent interactive terminal sessions safely |
-| `close-the-loop` | Confirm you have everything needed to finish a change before starting it |
-| `dispatching-subagents` | Decide whether to delegate work to subagents, set isolation, verify output |
-| `primer` | Orient in an unfamiliar codebase before starting work |
-| `sanity-check` | Check reasoning with a second, independently-briefed reviewer |
-| `supervised-lane-loop` | Run a long-lived supervisor loop over worker agent lanes |
+| `sources.json` | Immutable 40-character SHA-pinned git skill sources |
+| `instructions/` | Canonical `global.instructions.md` + per-harness overlays |
+| `hooks/` | Harness-agnostic guard scripts and git `commit-msg` hook ([hooks/README.md](hooks/README.md)) |
+| `settings/` | Merge-patch config fragments, public MCP servers, and `default-skills.txt` roster ([settings/README.md](settings/README.md)) |
+| `agents/` | Reusable agent definitions (`code-reviewer.md`, `researcher.md`) |
+| `scripts/` | Pure-stdlib sync engine (`sync.py`), repository validator, and docs/memory linters |
+| `tests/` | Offline `unittest` suite for `scripts/` and `hooks/` |
+| `docs/` | Kind-organized documentation ([docs/README.md](docs/README.md)) |
 
-## Authoring a New Skill
+Skill implementations live in [`jonhill90/skills`](https://github.com/jonhill90/skills)
+(individually installable via `npx skills add jonhill90/skills --skill <name>`);
+this repository declares SHA pins and rosters names rather than vendoring a `skills/` tree.
+Behavioral evals live in the private `jonhill90/agent-evals` repository.
 
-Skill content is authored in `jonhill90/skills` — never here. To roster a skill
-that already exists upstream:
+## Documentation
 
-1. Add its name to `settings/default-skills.txt` here.
-2. Bump the corresponding source's `ref` in `sources.json` to the new 40-char
-   commit SHA.
-3. Run repository validation and tests:
-
-```bash
-python3 scripts/validate_repository.py
-python3 scripts/docs_lint.py
-python3 -m unittest discover -s tests -v
-```
-
-## Content Boundaries
-
-- Generic personal workflow improvements should originate here.
-- Project-specific deployment and operational policy remains in its project.
-- Employer repository material is research input only and is not copied,
-  migrated, or adapted into this repository.
-
-See [docs/provenance-manifest.md](docs/provenance-manifest.md) for adopt/adapt/author/reject
-history, and [AGENTS.md](AGENTS.md) for contribution rules.
+| Kind | Entry |
+|---|---|
+| Docs map | [docs/README.md](docs/README.md) |
+| Product & technical spec | [docs/PRD.md](docs/PRD.md) · [docs/SPEC.md](docs/SPEC.md) |
+| Architecture decisions (MADR 4) | [docs/decisions/README.md](docs/decisions/README.md) |
+| Repository standards | [docs/standards/README.md](docs/standards/README.md) |
+| System & sync reference | [docs/reference/README.md](docs/reference/README.md) |
+| Operational runbooks | [docs/runbooks/README.md](docs/runbooks/README.md) |
+| Contribution rules for agents | [AGENTS.md](AGENTS.md) |

@@ -13,7 +13,7 @@ credential beyond the one a machine already has for the repository.
 ## What the tracker is *not*
 
 `docs/SPEC.md` §11–§13 hold milestones and verification items;
-`docs/provenance-manifest.md` holds decisions. **Those documents are
+`docs/reference/provenance-manifest.md` holds decisions. **Those documents are
 canonical.** An issue cites its section rather than restating it, and
 when an issue and the SPEC disagree, **the SPEC wins and the issue is
 corrected**.

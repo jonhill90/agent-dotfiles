@@ -26,7 +26,7 @@ Six stores, three navigable today:
 | agent-tui | TUI product docs — PRD, spec — now inside `agent-estate` (`jonhill90/agent-tui` retired 2026-08-30; its README: "This repository is decommissioned") | [`docs/orientation/tui-arrival.md`](https://github.com/jonhill90/agent-estate/blob/main/docs/orientation/tui-arrival.md), routing to `docs/tui/PRD.md`, `docs/tui/SPEC.md`, and code at `src/tui/` |
 | agent-supervisor | This repo's own docs and code layout | not yet mapped — an internal-map replication pilot is separately in flight (estate:2); until it lands, search `CLAUDE.md` and `scripts/supervisor/` directly |
 | skills | Public skills collection | not yet mapped — search the repo directly; note `docs/` was deliberately removed here on 2026-08-09 (agent-dotfiles/docs/docs-layout-council-138.md, Q3) as harness machinery that didn't belong in a content-only repo, so a future map for this store should not default to a `docs/` layout |
-| agent-dotfiles | The estate's own harness/docs home — PRD, spec, loop and memory engineering, this file | no `index.md` yet; `docs/` is flat (agent-dotfiles/docs/docs-layout-council-138.md) — search `docs/*.md` directly |
+| agent-dotfiles | The estate's own harness/docs home — PRD, spec, decisions, standards, reference, runbooks, and this file | [`docs/README.md`](../README.md) — kind-based layout (`decisions/`, `standards/`, `reference/`, `runbooks/`, `historical/`, `corpus/`, `research/`) |
 
 RAG does not exist yet as a store and is out of scope here entirely.
 

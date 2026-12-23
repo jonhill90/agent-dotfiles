@@ -650,13 +650,13 @@ class RosterCreditTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         (self.root / "settings").mkdir(parents=True)
-        (self.root / "docs").mkdir(parents=True)
+        (self.root / "docs" / "reference").mkdir(parents=True)
         (self.root / "settings" / "default-skills.txt").write_text(
             "github-cli\nsafe-deletion\n", encoding="utf-8"
         )
 
     def _manifest(self, body: str) -> None:
-        (self.root / "docs" / "provenance-manifest.md").write_text(
+        (self.root / "docs" / "reference" / "provenance-manifest.md").write_text(
             body, encoding="utf-8"
         )
 
@@ -689,7 +689,7 @@ class RosterCreditTests(unittest.TestCase):
         """#29: a moved/renamed/lost manifest must not silently disable
         SPEC §10.1 rule 5 enforcement. Rule 5 has no other check backing
         it, so losing the manifest must fail closed, not report clean."""
-        # setUp() creates docs/ but never writes provenance-manifest.md.
+        # setUp() creates docs/reference/ but never writes provenance-manifest.md.
         findings = validator.validate_roster_credit(self.root)
         self.assertTrue(findings)
         self.assertEqual(findings[0].level, "error")

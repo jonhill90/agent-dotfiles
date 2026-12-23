@@ -152,7 +152,8 @@ def relative_link_target(md_file: Path, raw_target: str) -> Path | None:
     target = unquote(target.split("#", 1)[0].split("?", 1)[0])
     if not target:
         return None
-    return md_file.parent / target
+    base_dir = md_file.resolve().parent if md_file.is_symlink() else md_file.parent
+    return base_dir / target
 
 
 def find_broken_link_violations() -> list[tuple[Path, str]]:

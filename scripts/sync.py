@@ -21,7 +21,11 @@ import subprocess  # noqa: F401 -- re-exported; tests patch sync.subprocess.run
 import sys
 from pathlib import Path
 
-from sync_constants import (  # noqa: F401 -- re-exported for callers/tests
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from sync_constants import (  # noqa: F401,E402 -- re-exported for callers/tests
     ABSENT,
     ALL_HARNESSES,
     CODEX_MCP_BEGIN,

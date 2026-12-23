@@ -543,7 +543,7 @@ def validate_skill_roster_delta(root: Path) -> list[Finding]:
 
 def validate_roster_credit(root: Path) -> list[Finding]:
     """No default-roster skill may carry an unfinished verification promise."""
-    manifest = root / "docs" / "provenance-manifest.md"
+    manifest = root / "docs" / "reference" / "provenance-manifest.md"
     if not manifest.is_file():
         # #29: nothing else in this validator checks SPEC §10.1 rule 5, so a
         # moved/renamed/lost manifest must fail closed, not report clean.
