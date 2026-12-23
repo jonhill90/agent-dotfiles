@@ -20,7 +20,13 @@ from sync_skills import (
     load_sources_manifest,
     roster_union,
 )
-from sync_util import _description_of, ensure_within, is_corporate_mount, is_sync_managed
+from sync_util import (
+    _description_of,
+    ensure_within,
+    is_corporate_mount,
+    is_sync_managed,
+    no_symlink_components_under,
+)
 
 
 class CommandsMixin:
@@ -424,46 +430,42 @@ class CommandsMixin:
         return 1 if failed else 0
 
     def _is_allowed_state_file(
-        self, path: Path, allowed_targets: set[Path], label: str
+        self, path: Path, allowed_rel_targets: set[Path], label: str
     ) -> bool:
-        """Verify a persisted state path is a real non-symlink file inside
-        `self.home` matching one of the expected managed destinations."""
-        if path.is_symlink():
-            print(f"[warn] ignoring symlink state target ({label}): {path}")
+        """Verify a persisted state path is a real non-symlink file with no
+        symlinked parent components under `self.home`, matching one of the
+        exact allowed relative destinations (never resolving allowlist entries
+        through symlinks)."""
+        if not no_symlink_components_under(self.home, path):
+            print(f"[warn] ignoring symlinked or out-of-home state target ({label}): {path}")
             return False
+        home_resolved = self.home.resolve(strict=False)
         try:
-            ensure_within(self.home, path, label=label)
+            ensure_within(home_resolved, path, label=label)
         except ValueError:
             print(f"[warn] ignoring out-of-home state target ({label}): {path}")
             return False
-        if path.resolve(strict=False) not in allowed_targets:
+        allowed_abs = {home_resolved / rel for rel in allowed_rel_targets}
+        if path.resolve(strict=False) not in allowed_abs:
             print(f"[warn] ignoring unexpected state target ({label}): {path}")
             return False
         return path.is_file()
 
     def remove(self, dry_run: bool = False) -> int:
-        allowed_pi = {(self.home / ".pi" / "agent" / "AGENTS.md").resolve(strict=False)}
+        allowed_pi = {Path(".pi/agent/AGENTS.md")}
         allowed_roots = {
-            (self.home / rel).resolve(strict=False)
-            for rels in HARNESS_ROOT_FILES.values()
-            for rel in rels
+            rel for rels in HARNESS_ROOT_FILES.values() for rel in rels
         }
         allowed_settings = {
-            (self.home / rel).resolve(strict=False)
-            for rel in (
-                Path(".claude/settings.json"),
-                Path(".pi/agent/settings.json"),
-                Path(".copilot/settings.json"),
-            )
+            Path(".claude/settings.json"),
+            Path(".pi/agent/settings.json"),
+            Path(".copilot/settings.json"),
         }
         allowed_mcp = {
-            (self.home / rel).resolve(strict=False)
-            for rel in (
-                Path(".claude.json"),
-                Path(".copilot/mcp-config.json"),
-            )
+            Path(".claude.json"),
+            Path(".copilot/mcp-config.json"),
         }
-        allowed_codex = {(self.home / ".codex" / "config.toml").resolve(strict=False)}
+        allowed_codex = {Path(".codex/config.toml")}
 
         pi = self.state.get("pi_agents_md")
         if pi:

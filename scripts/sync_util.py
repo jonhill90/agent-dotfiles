@@ -70,6 +70,29 @@ def ensure_within(
     return target
 
 
+def no_symlink_components_under(base: Path, target: Path) -> bool:
+    """True iff `target` is lexically inside `base` and neither `target` nor
+    any intermediate path component under `base` is a symlink."""
+    base_resolved = base.resolve(strict=False)
+    rel: Path | None = None
+    for candidate_base in (base, base_resolved):
+        try:
+            rel = target.relative_to(candidate_base)
+            break
+        except ValueError:
+            continue
+    if rel is None or not rel.parts:
+        return False
+    cursor = base_resolved
+    for part in rel.parts:
+        if part in ("", ".", ".."):
+            return False
+        cursor = cursor / part
+        if cursor.is_symlink():
+            return False
+    return True
+
+
 def is_corporate_mount(path: str) -> bool:
     if any(hint in path for hint in CORPORATE_MOUNT_HINTS):
         return True

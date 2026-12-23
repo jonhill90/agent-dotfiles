@@ -28,6 +28,7 @@ from sync_skills import (
 )
 from sync_util import (
     ensure_within,
+    no_symlink_components_under,
     validate_relative_subpath,
     validate_safe_name,
 )
@@ -362,8 +363,20 @@ class SourcesMixin:
         def is_exact_legacy_symlink(path: Path, skill_name: str) -> bool:
             if not path.is_symlink():
                 return False
-            expected = (claude_skills / skill_name).resolve(strict=False)
-            return path.resolve(strict=False) == expected
+            raw_target = Path(os.readlink(path))
+            if not raw_target.is_absolute():
+                raw_target = path.parent / raw_target
+            expected_raw = claude_skills / skill_name
+            expected_norm = claude_skills.resolve(strict=False) / skill_name
+            raw_norm = raw_target.parent.resolve(strict=False) / raw_target.name
+            if raw_norm not in (expected_raw, expected_norm):
+                return False
+            return not expected_raw.is_symlink()
+
+        if not no_symlink_components_under(self.home, canonical_root):
+            return False, [
+                f"canonical skills path contains a symlink component: {canonical_root}"
+            ]
 
         if not dry_run:
             canonical_root.mkdir(parents=True, exist_ok=True)
@@ -499,6 +512,12 @@ class SourcesMixin:
         for harness in harnesses:
             rel_dir = HARNESS_SKILL_DIRS[harness]
             target_dir = self.home / rel_dir
+            if not no_symlink_components_under(self.home, target_dir):
+                print(
+                    f"[warn] skipping symlinked harness skills root: {target_dir}"
+                )
+                linked_report[harness] = []
+                continue
             wanted = set(load_default_skills(self.repo, harness))
             managed = self._validated_state_names(
                 state_links.get(harness, []), label=f"{harness} skill link"
@@ -581,12 +600,16 @@ class SourcesMixin:
         """Remove ONLY verified managed harness symlinks (pointing to our
         canonical path) and validated managed canonical skills."""
         canonical_root = self.home / ".agents" / "skills"
+        canonical_safe = no_symlink_components_under(self.home, canonical_root)
         state_links = self.state.get("harness_skill_links", {})
         for harness, raw_names in list(state_links.items()):
             rel_dir = HARNESS_SKILL_DIRS.get(harness)
             if not rel_dir:
                 continue
             target_dir = self.home / rel_dir
+            if not no_symlink_components_under(self.home, target_dir):
+                print(f"[warn] skipping symlinked harness skills root: {target_dir}")
+                continue
             for name in sorted(
                 self._validated_state_names(raw_names, label=f"{harness} skill link")
             ):
@@ -612,21 +635,24 @@ class SourcesMixin:
         if not dry_run:
             self.state["harness_skill_links"] = {}
 
-        for name in sorted(
-            self._validated_state_names(
-                self.state.get("managed_skills", []), label="managed skill"
-            )
-        ):
-            dst = ensure_within(
-                canonical_root,
-                canonical_root / name,
-                label="canonical skill",
-                follow_leaf=False,
-            )
-            if dst.is_dir() and not dst.is_symlink():
-                if dry_run:
-                    print(f"[dry-run] remove {dst}")
-                else:
-                    shutil.rmtree(dst)
+        if not canonical_safe:
+            print(f"[warn] skipping symlinked canonical skills root: {canonical_root}")
+        else:
+            for name in sorted(
+                self._validated_state_names(
+                    self.state.get("managed_skills", []), label="managed skill"
+                )
+            ):
+                dst = ensure_within(
+                    canonical_root,
+                    canonical_root / name,
+                    label="canonical skill",
+                    follow_leaf=False,
+                )
+                if dst.is_dir() and not dst.is_symlink():
+                    if dry_run:
+                        print(f"[dry-run] remove {dst}")
+                    else:
+                        shutil.rmtree(dst)
         if not dry_run:
             self.state["managed_skills"] = []

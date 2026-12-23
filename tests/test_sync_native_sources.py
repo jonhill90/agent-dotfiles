@@ -542,3 +542,53 @@ class NativeSourceSyncTests(SyncTestCase):
         self.assertEqual(
             (user_dir / "SKILL.md").read_text(), "user owned replacement\n"
         )
+
+    def test_remove_blocks_in_home_target_via_symlinked_allowlist_entry(self) -> None:
+        # Even if .claude/settings.json is a symlink pointing to an unrelated
+        # in-home file, persisted state naming that unrelated file directly
+        # must NOT match the allowlist.
+        unrelated = self.home / "unrelated.json"
+        unrelated.write_text('{"keep": true}\n', encoding="utf-8")
+        (self.home / ".claude").mkdir(parents=True, exist_ok=True)
+        (self.home / ".claude" / "settings.json").symlink_to(unrelated)
+
+        self.syncer.state["settings"] = {str(unrelated): {"keep": "pwned"}}
+        self.assertEqual(self.syncer.remove(), 0)
+        self.assertEqual(unrelated.read_text(), '{"keep": true}\n')
+
+    def test_remove_refuses_to_delete_through_symlinked_canonical_skills_root(
+        self,
+    ) -> None:
+        external_dir = self.root / "external-skills"
+        victim = external_dir / "github-cli"
+        victim.mkdir(parents=True)
+        (victim / "SKILL.md").write_text("precious external\n", encoding="utf-8")
+
+        (self.home / ".agents").mkdir(parents=True, exist_ok=True)
+        (self.home / ".agents" / "skills").symlink_to(external_dir)
+
+        self.syncer.state["managed_skills"] = ["github-cli"]
+        self.assertEqual(self.syncer.remove(), 0)
+        self.assertTrue(
+            (victim / "SKILL.md").is_file(),
+            "remove() must never delete through a symlinked ~/.agents/skills root",
+        )
+
+    def test_legacy_symlink_pointing_independently_to_user_dir_is_preserved(
+        self,
+    ) -> None:
+        self._configure_local_source()
+        user_target = self.root / "user-github-cli"
+        user_target.mkdir()
+        (user_target / "SKILL.md").write_text("user target\n", encoding="utf-8")
+
+        (self.home / ".claude" / "skills").mkdir(parents=True)
+        (self.home / ".claude" / "skills" / "github-cli").symlink_to(user_target)
+        (self.home / ".agents" / "skills").mkdir(parents=True)
+        canonical_link = self.home / ".agents" / "skills" / "github-cli"
+        canonical_link.symlink_to(user_target)
+
+        self.syncer.state["neutral_skills"] = ["github-cli"]
+        self.assertEqual(self.syncer.apply(), 0)
+        self.assertTrue(canonical_link.is_symlink())
+        self.assertEqual(canonical_link.resolve(), user_target.resolve())
