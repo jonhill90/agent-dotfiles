@@ -455,3 +455,90 @@ class NativeSourceSyncTests(SyncTestCase):
         self.assertEqual(snapshot(), before)
         self.assertEqual(self.syncer.remove(dry_run=True), 0)
         self.assertEqual(snapshot(), before)
+
+    def test_ignored_files_in_cached_checkout_fail_closed(self) -> None:
+        import subprocess
+
+        src_repo, _ = self._configure_local_source()
+        # Add a .gitignore in the upstream skill source and re-pin.
+        (src_repo / ".gitignore").write_text("*.ignored\n", encoding="utf-8")
+        subprocess.run(["git", "add", ".gitignore"], cwd=src_repo, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "add gitignore"], cwd=src_repo, check=True)
+        new_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=src_repo,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        (self.repo / "sources.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "sources": [
+                        {
+                            "name": "skills-public",
+                            "git": str(src_repo),
+                            "ref": new_sha,
+                            "skills_path": "skills",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.assertEqual(self.syncer.apply(), 0)
+
+        cache_dir = self.home / ".agent-dotfiles" / "sources" / "skills-public"
+        (cache_dir / "skills" / "github-cli" / "sneaky.ignored").write_text("pwn\n")
+        self.assertNotEqual(self.syncer.apply(), 0)
+        self.assertFalse(
+            (self.home / ".agents" / "skills" / "github-cli" / "sneaky.ignored").exists()
+        )
+
+    def test_remove_blocks_out_of_home_and_symlink_persisted_state_writes(self) -> None:
+        outside_json = self.root / "outside.json"
+        outside_json.write_text('{"keep": true}\n', encoding="utf-8")
+        outside_toml = self.root / "outside.toml"
+        outside_toml.write_text(
+            f"{sync.CODEX_MCP_BEGIN}\nfoo\n{sync.CODEX_MCP_END}\n", encoding="utf-8"
+        )
+        outside_md = self.root / "outside_overlay.md"
+        outside_md.write_text(
+            f"keep\n{sync.OVERLAY_BEGIN}\n\nrule\n\n{sync.OVERLAY_END}\n",
+            encoding="utf-8",
+        )
+
+        # Also test a symlink planted at a legitimate path pointing outside home.
+        (self.home / ".claude").mkdir(parents=True, exist_ok=True)
+        symlink_settings = self.home / ".claude" / "settings.json"
+        symlink_settings.symlink_to(outside_json)
+
+        self.syncer.state["settings"] = {
+            str(outside_json): {"keep": "overwritten"},
+            str(symlink_settings): {"keep": "via-symlink"},
+        }
+        self.syncer.state["mcp"] = {str(outside_json): {"srv": {"url": "x"}}}
+        self.syncer.state["codex_mcp"] = str(outside_toml)
+        self.syncer.state["codex_skills"] = str(outside_toml)
+        self.syncer.state["overlays"] = [str(outside_md)]
+
+        self.assertEqual(self.syncer.remove(), 0)
+        self.assertEqual(outside_json.read_text(), '{"keep": true}\n')
+        self.assertIn(sync.CODEX_MCP_BEGIN, outside_toml.read_text())
+        self.assertIn(sync.OVERLAY_BEGIN, outside_md.read_text())
+
+    def test_legacy_neutral_skills_preserves_user_replacement_directory(self) -> None:
+        self._configure_local_source()
+        # Simulate pre-native state where neutral_skills recorded "example" (a
+        # former symlink), but the user replaced it with their own directory.
+        user_dir = self.home / ".agents" / "skills" / "example"
+        user_dir.mkdir(parents=True)
+        (user_dir / "SKILL.md").write_text("user owned replacement\n", encoding="utf-8")
+        self.syncer.state["neutral_skills"] = ["example"]
+
+        self.assertEqual(self.syncer.apply(), 0)
+        self.assertTrue(user_dir.is_dir())
+        self.assertEqual(
+            (user_dir / "SKILL.md").read_text(), "user owned replacement\n"
+        )

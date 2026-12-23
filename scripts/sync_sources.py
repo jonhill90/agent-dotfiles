@@ -110,14 +110,21 @@ class SourcesMixin:
                 f"HEAD is {actual or '(unknown)'}; expected {expected_ref.lower()}",
             )
         status = self._run_git_capture(
-            ["-C", str(cache_dir), "status", "--porcelain", "--untracked-files=all"]
+            [
+                "-C",
+                str(cache_dir),
+                "status",
+                "--porcelain",
+                "--untracked-files=all",
+                "--ignored=matching",
+            ]
         )
         if status.returncode != 0:
             return False, f"git status failed: {status.stderr.strip()}"
         if status.stdout.strip():
             return (
                 False,
-                "cached checkout is dirty or has untracked files; "
+                "cached checkout is dirty or has untracked/ignored files; "
                 f"remove {cache_dir} and re-run apply",
             )
         return True, actual
@@ -188,7 +195,7 @@ class SourcesMixin:
                 clean_ok, clean_detail = self._verify_clean_checkout(cache_dir, ref)
                 if clean_ok:
                     continue
-                if "dirty or has untracked files" in clean_detail:
+                if "dirty or has untracked" in clean_detail:
                     errors.append(f"{name}: {clean_detail}")
                     continue
 
@@ -344,10 +351,19 @@ class SourcesMixin:
         managed = self._validated_state_names(
             self.state.get("managed_skills", []), label="managed skill"
         )
-        legacy_neutral = self._validated_state_names(
-            self.state.get("neutral_skills", []), label="legacy skill"
+        legacy_neutral = (
+            self._validated_state_names(
+                self.state.get("neutral_skills", []), label="legacy skill"
+            )
+            - managed
         )
-        owned = managed | legacy_neutral
+        claude_skills = self.home / ".claude" / "skills"
+
+        def is_exact_legacy_symlink(path: Path, skill_name: str) -> bool:
+            if not path.is_symlink():
+                return False
+            expected = (claude_skills / skill_name).resolve(strict=False)
+            return path.resolve(strict=False) == expected
 
         if not dry_run:
             canonical_root.mkdir(parents=True, exist_ok=True)
@@ -378,14 +394,17 @@ class SourcesMixin:
                     follow_leaf=False,
                 )
                 if name in resolved_sources:
-                    if (dst.exists() or dst.is_symlink()) and name not in owned:
+                    is_owned_existing = name in managed or (
+                        name in legacy_neutral and is_exact_legacy_symlink(dst, name)
+                    )
+                    if (dst.exists() or dst.is_symlink()) and not is_owned_existing:
                         print(f"[skip] existing unmanaged skill preserved: {dst}")
                     else:
                         action = "update" if dst.exists() else "install"
                         print(f"[dry-run] {action} canonical skill: {dst}")
                 else:
                     print(f"[dry-run] install canonical skill (after fetch): {dst}")
-            for name in sorted(owned - set(wanted)):
+            for name in sorted(managed - set(wanted)):
                 dst = ensure_within(
                     canonical_root,
                     canonical_root / name,
@@ -394,6 +413,15 @@ class SourcesMixin:
                 )
                 if dst.exists() or dst.is_symlink():
                     print(f"[dry-run] remove retired managed skill: {dst}")
+            for name in sorted(legacy_neutral - set(wanted)):
+                dst = ensure_within(
+                    canonical_root,
+                    canonical_root / name,
+                    label="canonical skill",
+                    follow_leaf=False,
+                )
+                if is_exact_legacy_symlink(dst, name):
+                    print(f"[dry-run] remove retired legacy symlink: {dst}")
             return True, []
 
         for name in wanted:
@@ -404,18 +432,16 @@ class SourcesMixin:
                 label="canonical skill",
                 follow_leaf=False,
             )
-            if (dst.exists() or dst.is_symlink()) and name not in owned:
-                print(f"[skip] existing unmanaged skill preserved: {dst}")
-                continue
-            if dst.is_symlink():
-                # Even if previously tracked in state, never clobber a symlink
-                # that the user pointed outside our own ~/.claude/skills or
-                # ~/.agents/skills dirs.
-                resolved_target = dst.resolve(strict=False)
-                legacy_claude = (self.home / ".claude" / "skills").resolve(strict=False)
-                if not resolved_target.is_relative_to(legacy_claude):
-                    print(f"[skip] user-owned skill symlink preserved: {dst}")
-                    managed.discard(name)
+            if dst.exists() or dst.is_symlink():
+                if name in managed:
+                    if dst.is_symlink():
+                        print(f"[skip] user-owned skill symlink preserved: {dst}")
+                        managed.discard(name)
+                        continue
+                elif name in legacy_neutral and is_exact_legacy_symlink(dst, name):
+                    pass  # exact legacy symlink owned by pre-native sync -> migrate cleanly
+                else:
+                    print(f"[skip] existing unmanaged skill preserved: {dst}")
                     continue
             try:
                 self._copy_skill_atomic(src, dst)
@@ -423,7 +449,7 @@ class SourcesMixin:
                 return False, [str(exc)]
             managed.add(name)
 
-        for name in sorted(owned - set(wanted)):
+        for name in sorted(managed - set(wanted)):
             dst = ensure_within(
                 canonical_root,
                 canonical_root / name,
@@ -431,14 +457,22 @@ class SourcesMixin:
                 follow_leaf=False,
             )
             if dst.is_symlink():
-                legacy_claude = (self.home / ".claude" / "skills").resolve(strict=False)
-                if dst.resolve(strict=False).is_relative_to(legacy_claude):
-                    dst.unlink()
-                else:
-                    print(f"[skip] user-owned skill symlink preserved: {dst}")
+                print(f"[skip] user-owned skill symlink preserved: {dst}")
             elif dst.is_dir():
                 shutil.rmtree(dst)
             managed.discard(name)
+
+        for name in sorted(legacy_neutral - set(wanted)):
+            dst = ensure_within(
+                canonical_root,
+                canonical_root / name,
+                label="canonical skill",
+                follow_leaf=False,
+            )
+            if is_exact_legacy_symlink(dst, name):
+                dst.unlink()
+            elif dst.exists() or dst.is_symlink():
+                print(f"[skip] user-owned replacement skill preserved: {dst}")
 
         self.state["managed_skills"] = sorted(managed)
         self.state.pop("neutral_skills", None)

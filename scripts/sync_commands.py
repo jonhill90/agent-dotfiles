@@ -423,42 +423,68 @@ class CommandsMixin:
                 failed += 1
         return 1 if failed else 0
 
-    def remove(self, dry_run: bool = False) -> int:
-        pi = self.state.get("pi_agents_md")
-        expected_pi = (self.home / ".pi" / "agent" / "AGENTS.md").resolve(strict=False)
-        if pi and Path(pi).is_file():
-            pi_path = Path(pi)
-            if pi_path.resolve(strict=False) == expected_pi and is_sync_managed(
-                pi_path.read_text(encoding="utf-8")
-            ):
-                if dry_run:
-                    print(f"[dry-run] remove {pi}")
-                else:
-                    pi_path.unlink()
-        if not dry_run:
-            self.state["pi_agents_md"] = None
+    def _is_allowed_state_file(
+        self, path: Path, allowed_targets: set[Path], label: str
+    ) -> bool:
+        """Verify a persisted state path is a real non-symlink file inside
+        `self.home` matching one of the expected managed destinations."""
+        if path.is_symlink():
+            print(f"[warn] ignoring symlink state target ({label}): {path}")
+            return False
+        try:
+            ensure_within(self.home, path, label=label)
+        except ValueError:
+            print(f"[warn] ignoring out-of-home state target ({label}): {path}")
+            return False
+        if path.resolve(strict=False) not in allowed_targets:
+            print(f"[warn] ignoring unexpected state target ({label}): {path}")
+            return False
+        return path.is_file()
 
+    def remove(self, dry_run: bool = False) -> int:
+        allowed_pi = {(self.home / ".pi" / "agent" / "AGENTS.md").resolve(strict=False)}
         allowed_roots = {
             (self.home / rel).resolve(strict=False)
             for rels in HARNESS_ROOT_FILES.values()
             for rel in rels
         }
+        allowed_settings = {
+            (self.home / rel).resolve(strict=False)
+            for rel in (
+                Path(".claude/settings.json"),
+                Path(".pi/agent/settings.json"),
+                Path(".copilot/settings.json"),
+            )
+        }
+        allowed_mcp = {
+            (self.home / rel).resolve(strict=False)
+            for rel in (
+                Path(".claude.json"),
+                Path(".copilot/mcp-config.json"),
+            )
+        }
+        allowed_codex = {(self.home / ".codex" / "config.toml").resolve(strict=False)}
+
+        pi = self.state.get("pi_agents_md")
+        if pi:
+            pi_path = Path(pi)
+            if self._is_allowed_state_file(pi_path, allowed_pi, "pi_agents_md"):
+                if is_sync_managed(pi_path.read_text(encoding="utf-8")):
+                    if dry_run:
+                        print(f"[dry-run] remove {pi}")
+                    else:
+                        pi_path.unlink()
+        if not dry_run:
+            self.state["pi_agents_md"] = None
+
         for root_str in list(self.state.get("root_files", [])):
             root_path = Path(root_str)
-            try:
-                ensure_within(self.home, root_path, label="managed root file")
-            except ValueError:
-                print(f"[warn] ignoring out-of-home root_files entry: {root_path}")
-                continue
-            if (
-                root_path.resolve(strict=False) in allowed_roots
-                and root_path.is_file()
-                and is_sync_managed(root_path.read_text(encoding="utf-8"))
-            ):
-                if dry_run:
-                    print(f"[dry-run] remove {root_path}")
-                else:
-                    root_path.unlink()
+            if self._is_allowed_state_file(root_path, allowed_roots, "root_files"):
+                if is_sync_managed(root_path.read_text(encoding="utf-8")):
+                    if dry_run:
+                        print(f"[dry-run] remove {root_path}")
+                    else:
+                        root_path.unlink()
         if not dry_run:
             self.state["root_files"] = []
 
@@ -466,7 +492,7 @@ class CommandsMixin:
 
         for live_path_str, previous in self.state.get("settings", {}).items():
             live_path = Path(live_path_str)
-            if not live_path.is_file():
+            if not self._is_allowed_state_file(live_path, allowed_settings, "settings"):
                 continue
             if dry_run:
                 print(f"[dry-run] restore settings in {live_path}")
@@ -484,7 +510,7 @@ class CommandsMixin:
 
         for live_path_str, previous in self.state.get("mcp", {}).items():
             live_path = Path(live_path_str)
-            if not live_path.is_file():
+            if not self._is_allowed_state_file(live_path, allowed_mcp, "mcp"):
                 continue
             if dry_run:
                 print(f"[dry-run] restore MCP servers in {live_path}")
@@ -502,21 +528,22 @@ class CommandsMixin:
             self.state["mcp"] = {}
 
         codex_config = self.state.get("codex_mcp")
-        if codex_config and Path(codex_config).is_file():
-            if dry_run:
-                print(f"[dry-run] strip codex MCP block in {codex_config}")
-            else:
-                path = Path(codex_config)
-                path.write_text(
-                    self._strip_codex_block(path.read_text(encoding="utf-8")),
-                    encoding="utf-8",
-                )
+        if codex_config:
+            path = Path(codex_config)
+            if self._is_allowed_state_file(path, allowed_codex, "codex_mcp"):
+                if dry_run:
+                    print(f"[dry-run] strip codex MCP block in {codex_config}")
+                else:
+                    path.write_text(
+                        self._strip_codex_block(path.read_text(encoding="utf-8")),
+                        encoding="utf-8",
+                    )
         if not dry_run:
             self.state["codex_mcp"] = None
 
         for overlay_root in self.state.get("overlays") or []:
             path = Path(overlay_root)
-            if path.is_file():
+            if self._is_allowed_state_file(path, allowed_roots, "overlays"):
                 if dry_run:
                     print(f"[dry-run] strip overlay block in {path}")
                 else:
@@ -528,15 +555,18 @@ class CommandsMixin:
             self.state["overlays"] = []
 
         codex_skills = self.state.get("codex_skills")
-        if codex_skills and Path(codex_skills).is_file():
-            if dry_run:
-                print(f"[dry-run] strip codex skills block in {codex_skills}")
-            else:
-                path = Path(codex_skills)
-                path.write_text(
-                    self._strip_codex_skills_block(path.read_text(encoding="utf-8")),
-                    encoding="utf-8",
-                )
+        if codex_skills:
+            path = Path(codex_skills)
+            if self._is_allowed_state_file(path, allowed_codex, "codex_skills"):
+                if dry_run:
+                    print(f"[dry-run] strip codex skills block in {codex_skills}")
+                else:
+                    path.write_text(
+                        self._strip_codex_skills_block(
+                            path.read_text(encoding="utf-8")
+                        ),
+                        encoding="utf-8",
+                    )
         if not dry_run:
             self.state["codex_skills"] = None
             self.save_state()
