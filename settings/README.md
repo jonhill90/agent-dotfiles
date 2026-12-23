@@ -9,7 +9,7 @@ each harness's live config, tracking managed keys in
 | `claude/settings.json` | `~/.claude/settings.json` | Managed plugin roster (desktop browser plugins omitted on `--profile jumpbox`), hook wiring, workflow preferences (`alwaysThinkingEnabled`, `effortLevel`) — permission allowlists and model selection stay machine-local |
 | `pi/settings.json` | `~/.pi/agent/settings.json` | Currently empty on disk; `sync.py` injects a `skills` denylist at merge time to enforce Pi's resolved skill roster |
 | `mcp/servers.json` | `~/.claude.json`, `~/.codex/config.toml`, `~/.copilot/mcp-config.json` | Public-safe declared MCP servers (no local paths or secrets) |
-| `copilot/settings.json` | `~/.copilot/settings.json` (when `~/.copilot` exists) | `disabledSkills` roster enforcement |
+| `copilot/settings.json` | `~/.copilot/settings.json` (when `~/.copilot` exists) | Currently empty on disk; `sync.py` injects `disabledSkills` at merge time for roster enforcement |
 | `default-skills.txt` | (parsed by `sync.py`) | Shared + per-harness default skill lists, plus a `[benched]` section of authored-but-not-rostered skills |
 
 Rules:

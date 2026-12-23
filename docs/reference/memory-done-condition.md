@@ -23,9 +23,9 @@ states plainly what is not yet true.
 
 ## How this was measured
 
-`agent-dotfiles`'s `scripts/memory_lint.py` (agent-dotfiles#280/#281, merged
-to `origin/main` as of `448eca7`) is a read-only, deterministic linter built
-for exactly this vault. Run against the live vault today:
+The 2026-08-23 snapshot below was measured using the former read-only OKF
+linter `scripts/memory_lint.py` (since retired after the pre-INMAPS `agent/`
+vault layout was retired; see [memory.md](memory.md)):
 
 ```
 $ python3 scripts/memory_lint.py --json

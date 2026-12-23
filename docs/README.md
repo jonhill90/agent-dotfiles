@@ -14,9 +14,6 @@ whether a file is living documentation or a frozen record.
 | [`standards/`](standards/README.md) | Standards (`STD-NNNN`) | Binding repository rules in force now, using BCP 14 key words | Living |
 | [`reference/`](reference/README.md) | Reference | Exact schemas, profiles, harness targets, provenance ledger, and design docs | Living |
 | [`runbooks/`](runbooks/README.md) | Runbooks | Step-by-step operational procedures with `why:` and `expect:` per step | Living |
-| [`historical/`](historical/README.md) | Historical archive | Superseded studies, pre-split audits, and point-in-time design notes | Frozen archive |
-| [`corpus/`](corpus/index.md) | Corpus snapshots | Point-in-time corpus triage logs and index maps | Frozen archive |
-| [`research/`](research/README.md) | Research archive | Multi-model council transcript archives | Frozen archive |
 
 ## Layout Rules
 

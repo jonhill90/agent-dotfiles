@@ -60,15 +60,14 @@ its output read) or **inferred** (derived from a setting, prediction, or
 arithmetic).
 
 1. **Label every figure and name its instrument.**
-   - `scripts/measure_e15.py` reads deployed files under `$HOME` and reports
-     declared state.
+   - `scripts/validate_repository.py` checks repo-owned instruction and overlay
+     token budgets statically.
    - `/context` reports what was actually sent to the model (Claude Code only).
    - `claude plugin details <name>` prices one Claude plugin.
-   - `scripts/measure_context.py` queries harnesses live (read its Codex column
-     with care: multi-request turns report cumulative billing input across
-     requests, so the script blanks multi-request turns rather than printing a
-     sum; inspect the first `token_count` event's `last_token_usage` in
-     `$CODEX_HOME/sessions` for single-request context size, #44).
+   - Harness session logs or CLI usage output measure live context size (for
+     Codex, inspect the first `token_count` event's `last_token_usage` in
+     `$CODEX_HOME/sessions`, because cumulative turn totals sum across
+     multi-request tool loops, #44).
 2. **Never present predictions or counterfactuals as results.** Record them
    explicitly as notes or estimates, never as measured results.
 3. **Never quote an unenumerated count.** Build and verify the list before

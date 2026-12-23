@@ -1,22 +1,11 @@
-"""Guard against path-scoped instruction files that bind to nothing.
+"""Guard against path-scoped instruction files that match zero tracked files.
 
-`.github/instructions/*.instructions.md` are VS Code / Copilot path-scoped
-instructions: each carries an `applyTo` glob, and the harness loads the file
-only for a file the glob matches. A glob matching nothing is worse than no
-glob, because the file reads as a guard while enforcing nothing -- the same
-instrument-blindness class as a measurement that silently scores zero
-(jonhill90/agent-dotfiles#28).
+`.github/instructions/*.instructions.md` files use `applyTo` globs evaluated by
+VS Code and GitHub Copilot. A file whose `applyTo` matches no tracked path in
+the repository silently enforces nothing (`STD-0001`).
 
-This set is not covered by `scripts/validate_repository.py`, which validates
-the canonical `instructions/` tree that `sync.py` compiles. The `.github/`
-set is a different surface with a different consumer, and until this test it
-had no check at all: `skills/**/*.md` survived #9 removing the `skills/`
-directory it named.
-
-Scope: this asserts each *file* binds to at least one tracked path, not that
-each *pattern* does. A file may legitimately carry a forward-looking pattern
-alongside live ones (`**/*.ps1` matches nothing today), and failing that is a
-different, narrower judgement than "this file is dead".
+Each instruction file must declare at least one `applyTo` pattern and bind to
+at least one tracked file in the repository.
 """
 
 from __future__ import annotations
@@ -38,13 +27,7 @@ def tracked_files() -> list[str]:
 
 
 def glob_to_regex(pattern: str) -> re.Pattern[str]:
-    """Compile a VS Code `applyTo` glob.
-
-    VS Code semantics, not `fnmatch` and not git pathspec: `**` matches zero
-    or more path segments, so `docs/**/*.md` matches `docs/SPEC.md`. Using
-    git pathspec here would report `docs/**/*.md` as dead and hide the one
-    file that really is.
-    """
+    """Compile a VS Code `applyTo` glob (`**` matches zero or more segments)."""
     out, i = "", 0
     while i < len(pattern):
         if pattern.startswith("**/", i):
@@ -66,12 +49,11 @@ def glob_to_regex(pattern: str) -> re.Pattern[str]:
 
 
 def apply_to_patterns(text: str) -> list[str]:
-    """Read `applyTo` from frontmatter, in either shape the set uses.
-
-    A comma-separated scalar (`applyTo: 'docs/**/*.md'`) and a YAML block
-    list (`applyTo:` then `- 'tests/**'`) both appear here.
-    """
-    frontmatter = text.split("---")[1]
+    """Read `applyTo` from YAML frontmatter (scalar comma list or block list)."""
+    parts = text.split("---")
+    if len(parts) < 3:
+        return []
+    frontmatter = parts[1]
     scalar = re.search(r"^applyTo:[ \t]*(\S.*)$", frontmatter, re.M)
     if scalar:
         return [p.strip().strip("'\"") for p in scalar.group(1).split(",") if p.strip()]
@@ -93,7 +75,9 @@ def matches(pattern: str, files: list[str]) -> list[str]:
 
 class InstructionGlobTests(unittest.TestCase):
     def test_every_instruction_file_declares_an_applyto(self) -> None:
-        for path in sorted(INSTRUCTIONS.glob("*.instructions.md")):
+        files = sorted(INSTRUCTIONS.glob("*.instructions.md"))
+        self.assertTrue(files, "expected at least one .github/instructions/*.instructions.md file")
+        for path in files:
             with self.subTest(path.name):
                 self.assertTrue(
                     apply_to_patterns(path.read_text(encoding="utf-8")),
@@ -114,8 +98,7 @@ class InstructionGlobTests(unittest.TestCase):
                 )
 
     def test_probe_a_dead_glob_is_detected(self) -> None:
-        """Without this, the check above passes vacuously if the matcher is
-        wrong in the permissive direction."""
+        """Positive/negative control proving the matcher catches dead globs."""
         files = tracked_files()
         self.assertEqual(matches("skills/**/*.md", files), [])
         self.assertNotEqual(matches("docs/**/*.md", files), [])

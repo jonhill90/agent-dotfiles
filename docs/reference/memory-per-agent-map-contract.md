@@ -114,9 +114,11 @@ stated target to be measured against, not to pre-run the measurement.
 
 ## What's already mechanically verified today, cited rather than rebuilt
 
-The shared vault's own map already satisfies every clause of the contract
-above, and `scripts/memory_lint.py` already proves it on every run rather
-than asserting it:
+The shared vault's own map satisfies every clause of the contract above. The
+2026-08-23 measurement below was captured with the former `scripts/memory_lint.py`
+(retired alongside the pre-INMAPS `agent/` vault layout; current vault
+validation lives in the vault's own `99 - Meta/` tooling per
+[memory.md](memory.md)):
 
 ```
 $ python3 scripts/memory_lint.py --json

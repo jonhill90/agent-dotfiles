@@ -1,1 +1,4 @@
+# Dev/CI-only dependency used by tests/test_validate_repository.py to
+# cross-check validate_repository.mini_yaml() against real YAML parsing.
+# Runtime sync (scripts/sync.py) uses Python 3 standard library only (D-0001).
 PyYAML==6.0.3
