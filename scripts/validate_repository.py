@@ -619,8 +619,23 @@ def validate_skill_source_pins(root: Path) -> list[Finding]:
             )
         ]
     findings: list[Finding] = []
+    from sync_util import validate_relative_subpath, validate_safe_name
+
     for dep in deps:
-        name = dep.get("name") or "(unnamed source)"
+        raw_name = dep.get("name")
+        name = raw_name if isinstance(raw_name, str) and raw_name.strip() else "(unnamed source)"
+        try:
+            validate_safe_name(name, label="source name")
+        except ValueError as exc:
+            findings.append(Finding("error", manifest, str(exc)))
+        raw_skills_path = dep.get("skills_path", "skills")
+        try:
+            validate_relative_subpath(
+                raw_skills_path if isinstance(raw_skills_path, str) else "",
+                label="skills_path",
+            )
+        except ValueError as exc:
+            findings.append(Finding("error", manifest, f"{name}: {exc}"))
         git_url = dep.get("git")
         if not isinstance(git_url, str) or not git_url.strip():
             findings.append(

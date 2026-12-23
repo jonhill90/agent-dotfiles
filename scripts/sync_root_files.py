@@ -13,7 +13,7 @@ from sync_constants import (
     SYNC_MARKER,
     UNUSED_ROOT_FILES,
 )
-from sync_util import overlay_body, strip_frontmatter
+from sync_util import is_sync_managed, overlay_body, strip_frontmatter
 
 
 class RootFilesMixin:
@@ -63,7 +63,7 @@ class RootFilesMixin:
                     continue
                 if root.is_file():
                     existing = root.read_text(encoding="utf-8")
-                    if SYNC_MARKER not in existing:
+                    if not is_sync_managed(existing):
                         print(f"[skip] hand-authored, not overwriting: {root}")
                         continue
                     if existing == rendered:
@@ -86,7 +86,7 @@ class RootFilesMixin:
         removed: list[Path] = []
         for relative in UNUSED_ROOT_FILES:
             path = self.home / relative
-            if path.is_file() and SYNC_MARKER in path.read_text(encoding="utf-8"):
+            if path.is_file() and is_sync_managed(path.read_text(encoding="utf-8")):
                 if dry_run:
                     print(f"[dry-run] remove unused root file: {path}")
                 else:
@@ -133,7 +133,7 @@ class RootFilesMixin:
                 if not path.is_file():
                     continue
                 text = path.read_text(encoding="utf-8")
-                if SYNC_MARKER in text:
+                if is_sync_managed(text):
                     if text != expected_full:
                         drifted.append(str(path))
                 elif OVERLAY_BEGIN in text:
@@ -142,7 +142,7 @@ class RootFilesMixin:
         pi_path = self.home / ".pi" / "agent" / "AGENTS.md"
         if pi_path.is_file():
             text = pi_path.read_text(encoding="utf-8")
-            if SYNC_MARKER in text:
+            if is_sync_managed(text):
                 if text != self.render_root_file("pi"):
                     drifted.append(str(pi_path))
         return sorted(drifted)

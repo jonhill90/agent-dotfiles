@@ -38,6 +38,7 @@ from sync_constants import (  # noqa: F401 -- re-exported for callers/tests
     OVERLAY_FILES,
     PROFILE_HARNESSES,
     PROFILES,
+    SAFE_NAME_RE,
     SHA_RE,
     SYNC_MARKER,
     UNUSED_ROOT_FILES,
@@ -46,10 +47,14 @@ from sync_util import (  # noqa: F401 -- re-exported for callers/tests
     CORPORATE_MOUNT_HINTS,
     _description_of,
     deep_merge,
+    ensure_within,
     is_corporate_mount,
+    is_sync_managed,
     overlay_body,
     resolve_hook_commands,
     strip_frontmatter,
+    validate_relative_subpath,
+    validate_safe_name,
 )
 from sync_skills import (  # noqa: F401 -- re-exported for callers/tests
     BENCH_SECTION,

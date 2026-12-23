@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from sync_constants import NEUTRAL_HARNESSES
+from sync_util import validate_relative_subpath, validate_safe_name
 
 # Per-entry roster modifiers. `name-only` is Claude Code's third
 # `skillOverrides` state: the skill stays installed and invocable, but its
@@ -71,9 +72,10 @@ def _parse_skill_roster(
             continue
         if in_bench:
             name, _, reason = line.partition("#")
-            benched[name.strip()] = reason.strip()
+            benched[validate_safe_name(name.strip(), label="benched skill")] = reason.strip()
             continue
         name, modifier = _split_modifier(line)
+        validate_safe_name(name, label="skill name")
         if modifier is not None:
             modifiers[name] = modifier
         (shared if current is None else current).append(name)
@@ -151,13 +153,17 @@ def load_sources_manifest(repo: Path) -> list[dict[str, str]]:
     for entry in raw_sources:
         if not isinstance(entry, dict):
             continue
+        raw_name = str(entry.get("name", "")).strip()
+        if raw_name:
+            validate_safe_name(raw_name, label="source name")
+        raw_skills_path = str(entry.get("skills_path", "skills")).strip() or "skills"
+        validate_relative_subpath(raw_skills_path, label="skills_path")
         normalized.append(
             {
-                "name": str(entry.get("name", "")).strip(),
+                "name": raw_name,
                 "git": str(entry.get("git", "")).strip(),
                 "ref": str(entry.get("ref", "")).strip(),
-                "skills_path": str(entry.get("skills_path", "skills")).strip()
-                or "skills",
+                "skills_path": raw_skills_path,
             }
         )
     return normalized

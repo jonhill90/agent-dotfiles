@@ -40,6 +40,7 @@ OVERLAY_BEGIN = "<!-- >>> agent-dotfiles overlay (managed; do not edit) >>> -->"
 OVERLAY_END = "<!-- <<< agent-dotfiles overlay <<< -->"
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 # Per-harness skill symlink targets pointing into canonical ~/.agents/skills/.
 HARNESS_SKILL_DIRS: dict[str, Path] = {

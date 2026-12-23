@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from sync_constants import SYNC_MARKER
+from sync_util import is_sync_managed
 
 
 class PiMixin:
@@ -21,7 +21,7 @@ class PiMixin:
             else:
                 return None
         target = pi_dir / "AGENTS.md"
-        if target.exists() and SYNC_MARKER not in target.read_text(encoding="utf-8"):
+        if target.exists() and not is_sync_managed(target.read_text(encoding="utf-8")):
             print(f"[skip] hand-authored, not overwriting: {target}")
             return None
 

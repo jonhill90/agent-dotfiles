@@ -275,10 +275,10 @@ Rules:
 
 ## Distribution
 
-- Use `npx skills` for individual skill discovery and installation.
-- Use APM as the sync backbone: the repo is an APM package installed at
-  user scope (`apm install -g`), with a thin wrapper for what APM does
-  not own (SPEC §7).
+- Use `npx skills` for individual project-local skill discovery and installation.
+- Use the native pure-stdlib sync engine (`scripts/sync.py apply`) backed by
+  SHA-pinned `sources.json` as the user-scope deployment backbone across
+  Antigravity, Claude Code, Codex, and Hermes.
 - Do not hand-maintain a growing matrix of harness skill copies.
 - Generated package or harness output must identify its canonical source.
 

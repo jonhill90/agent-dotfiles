@@ -10,8 +10,8 @@ from pathlib import Path
 from sync_constants import (
     ABSENT,
     ALL_HARNESSES,
+    HARNESS_ROOT_FILES,
     MANAGED_ROOT_FILES,
-    SYNC_MARKER,
     UNUSED_ROOT_FILES,
 )
 from sync_skills import (
@@ -20,7 +20,7 @@ from sync_skills import (
     load_sources_manifest,
     roster_union,
 )
-from sync_util import _description_of, is_corporate_mount
+from sync_util import _description_of, ensure_within, is_corporate_mount, is_sync_managed
 
 
 class CommandsMixin:
@@ -127,7 +127,7 @@ class CommandsMixin:
             if not path.is_file():
                 print(f"[missing] {path}")
                 issues += 1
-            elif SYNC_MARKER not in path.read_text(encoding="utf-8"):
+            elif not is_sync_managed(path.read_text(encoding="utf-8")):
                 print(f"[custom] {path} (hand-authored, preserved)")
             else:
                 print(f"[ok] {path}")
@@ -138,7 +138,7 @@ class CommandsMixin:
 
         for relative in UNUSED_ROOT_FILES:
             path = self.home / relative
-            if path.is_file() and SYNC_MARKER in path.read_text(encoding="utf-8"):
+            if path.is_file() and is_sync_managed(path.read_text(encoding="utf-8")):
                 print(f"[stale] {path} (marker-owned, unused harness)")
                 issues += 1
 
@@ -399,7 +399,7 @@ class CommandsMixin:
                 )
             elif not root_file.is_file():
                 checks.append((f"{harness}-root-file", (False, f"missing: {root_file}")))
-            elif SYNC_MARKER in root_file.read_text(encoding="utf-8"):
+            elif is_sync_managed(root_file.read_text(encoding="utf-8")):
                 checks.append((f"{harness}-root-file", (True, str(root_file))))
             else:
                 checks.append(
@@ -425,20 +425,35 @@ class CommandsMixin:
 
     def remove(self, dry_run: bool = False) -> int:
         pi = self.state.get("pi_agents_md")
+        expected_pi = (self.home / ".pi" / "agent" / "AGENTS.md").resolve(strict=False)
         if pi and Path(pi).is_file():
-            text = Path(pi).read_text(encoding="utf-8")
-            if SYNC_MARKER in text:
+            pi_path = Path(pi)
+            if pi_path.resolve(strict=False) == expected_pi and is_sync_managed(
+                pi_path.read_text(encoding="utf-8")
+            ):
                 if dry_run:
                     print(f"[dry-run] remove {pi}")
                 else:
-                    Path(pi).unlink()
+                    pi_path.unlink()
         if not dry_run:
             self.state["pi_agents_md"] = None
 
+        allowed_roots = {
+            (self.home / rel).resolve(strict=False)
+            for rels in HARNESS_ROOT_FILES.values()
+            for rel in rels
+        }
         for root_str in list(self.state.get("root_files", [])):
             root_path = Path(root_str)
-            if root_path.is_file() and SYNC_MARKER in root_path.read_text(
-                encoding="utf-8"
+            try:
+                ensure_within(self.home, root_path, label="managed root file")
+            except ValueError:
+                print(f"[warn] ignoring out-of-home root_files entry: {root_path}")
+                continue
+            if (
+                root_path.resolve(strict=False) in allowed_roots
+                and root_path.is_file()
+                and is_sync_managed(root_path.read_text(encoding="utf-8"))
             ):
                 if dry_run:
                     print(f"[dry-run] remove {root_path}")

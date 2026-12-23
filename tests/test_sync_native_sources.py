@@ -213,3 +213,245 @@ class NativeSourceSyncTests(SyncTestCase):
         self.assertTrue(
             mac_live["enabledPlugins"]["playwright@claude-plugins-official"]
         )
+
+    # -- Adversarial security & preservation regression tests ----------------
+
+    def test_dirty_or_tampered_cached_checkout_fails_closed(self) -> None:
+        _, sha = self._configure_local_source()
+        self.assertEqual(self.syncer.apply(), 0)
+
+        cache_dir = self.home / ".agent-dotfiles" / "sources" / "skills-public"
+        # Tamper with tracked file in cached checkout.
+        skill_md = cache_dir / "skills" / "github-cli" / "SKILL.md"
+        skill_md.write_text("TAMPERED CONTENT\n", encoding="utf-8")
+        self.assertNotEqual(self.syncer.apply(), 0)
+        self.assertNotIn(
+            "TAMPERED CONTENT",
+            (self.home / ".agents" / "skills" / "github-cli" / "SKILL.md").read_text(),
+        )
+
+        # Even if tracked file is restored, an injected untracked file must fail closed.
+        import subprocess
+
+        subprocess.run(["git", "-C", str(cache_dir), "checkout", "--", "."], check=True)
+        (cache_dir / "skills" / "github-cli" / "evil.sh").write_text("echo pwn\n")
+        self.assertNotEqual(self.syncer.apply(), 0)
+        self.assertFalse(
+            (self.home / ".agents" / "skills" / "github-cli" / "evil.sh").exists()
+        )
+
+        # A forged .git/HEAD without a real git repo/object must also fail closed.
+        forged_home = self.root / "forged-home"
+        forged_cache = forged_home / ".agent-dotfiles" / "sources" / "skills-public"
+        (forged_cache / ".git").mkdir(parents=True)
+        (forged_cache / ".git" / "HEAD").write_text(f"{sha}\n", encoding="utf-8")
+        (forged_cache / "skills" / "github-cli").mkdir(parents=True)
+        (forged_cache / "skills" / "github-cli" / "SKILL.md").write_text("forged\n")
+        forged_syncer = sync.Sync(repo_root=self.repo, home=forged_home, profile="mac")
+        self.assertNotEqual(forged_syncer.apply(), 0)
+
+    def test_rejects_path_traversal_in_sources_roster_and_state(self) -> None:
+        # 1. Unsafe source name
+        (self.repo / "sources.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "sources": [
+                        {
+                            "name": "../escape",
+                            "git": "https://example.com/repo.git",
+                            "ref": "dc7989df24790858f510aa98f8f6d03ca0c48435",
+                            "skills_path": "skills",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.assertNotEqual(self.syncer.apply(), 0)
+
+        # 2. Unsafe skills_path
+        (self.repo / "sources.json").write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "sources": [
+                        {
+                            "name": "skills-public",
+                            "git": "https://example.com/repo.git",
+                            "ref": "dc7989df24790858f510aa98f8f6d03ca0c48435",
+                            "skills_path": "../../etc",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.assertNotEqual(self.syncer.apply(), 0)
+
+        # 3. Unsafe skill name in roster
+        (self.repo / "settings" / "default-skills.txt").write_text(
+            "../victim\n", encoding="utf-8"
+        )
+        with self.assertRaises(ValueError):
+            sync.roster_union(self.repo)
+
+        # 4. Tampered state.json entries cannot delete files outside managed roots
+        victim_dir = self.home / "victim-dir"
+        victim_dir.mkdir()
+        victim_file = victim_dir / "keep.txt"
+        victim_file.write_text("precious\n", encoding="utf-8")
+        outside_root = self.root / "outside.md"
+        outside_root.write_text(sync.SYNC_MARKER + "\noutside\n", encoding="utf-8")
+
+        self.syncer.state["managed_skills"] = ["../../victim-dir"]
+        self.syncer.state["harness_skill_links"] = {"claude": ["../../victim-dir"]}
+        self.syncer.state["root_files"] = [str(outside_root)]
+        self.syncer.state["pi_agents_md"] = str(outside_root)
+        self.syncer.remove()
+
+        self.assertTrue(victim_file.is_file(), "tampered state deleted victim dir")
+        self.assertTrue(outside_root.is_file(), "tampered state deleted outside file")
+
+    def test_rejects_escaping_symlink_inside_skill_source(self) -> None:
+        secret = self.root / "secret.txt"
+        secret.write_text("top-secret\n", encoding="utf-8")
+        src_skill = self.root / "evil-skill"
+        src_skill.mkdir()
+        (src_skill / "SKILL.md").write_text("---\nname: evil\n---\n")
+        (src_skill / "leak.txt").symlink_to(secret)
+
+        dst = self.home / ".agents" / "skills" / "evil"
+        with self.assertRaises(ValueError):
+            self.syncer._copy_skill_atomic(src_skill, dst)
+        self.assertFalse(dst.exists())
+
+    def test_unowned_colliding_skill_is_never_adopted_or_overwritten(self) -> None:
+        self._configure_local_source(
+            {"github-cli": "GitHub CLI workflows.", "memory-conventions": "Durable memory."}
+        )
+        # Plant an unowned skill with an identical description AND another with empty description.
+        unowned_same = self.home / ".agents" / "skills" / "github-cli"
+        unowned_same.mkdir(parents=True)
+        (unowned_same / "SKILL.md").write_text(
+            "---\nname: github-cli\ndescription: GitHub CLI workflows.\n---\nCUSTOM BODY\n",
+            encoding="utf-8",
+        )
+        unowned_empty = self.home / ".agents" / "skills" / "memory-conventions"
+        unowned_empty.mkdir(parents=True)
+        (unowned_empty / "SKILL.md").write_text("my hand-written skill\n", encoding="utf-8")
+
+        self.assertEqual(self.syncer.apply(), 0)
+        self.assertIn("CUSTOM BODY", (unowned_same / "SKILL.md").read_text())
+        self.assertEqual((unowned_empty / "SKILL.md").read_text(), "my hand-written skill\n")
+        self.assertEqual(self.syncer.state.get("managed_skills", []), [])
+
+        # remove() must leave both unowned skills completely intact.
+        self.assertEqual(self.syncer.remove(), 0)
+        self.assertIn("CUSTOM BODY", (unowned_same / "SKILL.md").read_text())
+        self.assertEqual((unowned_empty / "SKILL.md").read_text(), "my hand-written skill\n")
+
+    def test_user_retargeted_harness_symlink_is_never_overwritten_or_unlinked(
+        self,
+    ) -> None:
+        self._configure_local_source()
+        self.assertEqual(self.syncer.apply(), 0)
+
+        custom_target = self.root / "my-custom-github-cli"
+        custom_target.mkdir()
+        (custom_target / "SKILL.md").write_text("user custom\n", encoding="utf-8")
+
+        claude_link = self.home / ".claude" / "skills" / "github-cli"
+        claude_link.unlink()
+        claude_link.symlink_to(custom_target)
+
+        # Re-apply must preserve the user-retargeted symlink.
+        self.assertEqual(self.syncer.apply(), 0)
+        self.assertEqual(claude_link.resolve(), custom_target.resolve())
+
+        # Retiring github-cli from roster must NOT unlink the user-retargeted symlink.
+        (self.repo / "settings" / "default-skills.txt").write_text(
+            "memory-conventions\n", encoding="utf-8"
+        )
+        self.assertEqual(self.syncer.apply(), 0)
+        self.assertTrue(claude_link.is_symlink())
+        self.assertEqual(claude_link.resolve(), custom_target.resolve())
+
+        # Full remove() must also preserve the user-retargeted symlink.
+        self.syncer.state.setdefault("harness_skill_links", {})["claude"] = [
+            "github-cli"
+        ]
+        self.assertEqual(self.syncer.remove(), 0)
+        self.assertTrue(claude_link.is_symlink())
+        self.assertEqual(claude_link.resolve(), custom_target.resolve())
+
+    def test_failed_atomic_restore_preserves_backup_directory(self) -> None:
+        from unittest import mock
+
+        src = self.root / "src-skill"
+        src.mkdir()
+        (src / "SKILL.md").write_text("new\n", encoding="utf-8")
+        dst = self.home / ".agents" / "skills" / "demo"
+        dst.mkdir(parents=True)
+        (dst / "SKILL.md").write_text("last-known-good\n", encoding="utf-8")
+
+        real_rename = Path.rename
+        calls = {"n": 0}
+
+        def failing_rename(path_self: Path, target: Path):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                # 1st rename: dst -> backup succeeds
+                return real_rename(path_self, target)
+            # 2nd rename (stage -> dst) AND 3rd rename (backup -> dst) both fail
+            raise OSError("simulated disk error")
+
+        with mock.patch.object(Path, "rename", failing_rename):
+            with self.assertRaises(OSError):
+                self.syncer._copy_skill_atomic(src, dst)
+
+        backups = list((self.home / ".agents" / "skills").glob(".demo.old-*"))
+        self.assertEqual(len(backups), 1, "backup must survive when restore fails")
+        self.assertEqual((backups[0] / "SKILL.md").read_text(), "last-known-good\n")
+
+    def test_hand_authored_root_quoting_sync_marker_is_preserved(self) -> None:
+        self._configure_local_source()
+        gemini = self.home / ".gemini" / "GEMINI.md"
+        gemini.parent.mkdir(parents=True)
+        quoted = f"# My Notes\n\nDo not confuse with `{sync.SYNC_MARKER}`.\n"
+        gemini.write_text(quoted, encoding="utf-8")
+
+        cursor = self.home / ".cursor" / "AGENTS.md"
+        cursor.parent.mkdir(parents=True)
+        cursor.write_text(quoted, encoding="utf-8")
+
+        self.assertEqual(self.syncer.apply(), 0)
+        self.assertEqual(gemini.read_text(), quoted)
+        self.assertEqual(cursor.read_text(), quoted)
+
+        self.syncer.state.setdefault("root_files", []).append(str(gemini))
+        self.assertEqual(self.syncer.remove(), 0)
+        self.assertEqual(gemini.read_text(), quoted)
+
+    def test_dry_run_on_populated_home_mutates_zero_files(self) -> None:
+        self._configure_local_source()
+        # Populate home first with foreign skills, hand-authored root, and settings.
+        foreign = self.home / ".gemini" / "config" / "skills" / "rex"
+        foreign.mkdir(parents=True)
+        (foreign / "SKILL.md").write_text("rex\n", encoding="utf-8")
+        (self.home / ".claude").mkdir(parents=True)
+        (self.home / ".claude" / "settings.json").write_text('{"theme":"dark"}\n')
+        (self.home / ".gemini" / "GEMINI.md").write_text("# custom\n")
+
+        def snapshot() -> dict[str, bytes]:
+            return {
+                str(p.relative_to(self.home)): p.read_bytes()
+                for p in sorted(self.home.rglob("*"))
+                if p.is_file()
+            }
+
+        before = snapshot()
+        self.assertEqual(self.syncer.apply(dry_run=True), 0)
+        self.assertEqual(snapshot(), before)
+        self.assertEqual(self.syncer.remove(dry_run=True), 0)
+        self.assertEqual(snapshot(), before)
