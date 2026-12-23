@@ -273,6 +273,19 @@ class StructuredDocs(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("### Exit path", violations[0])
 
+    def test_decision_fenced_exit_path_heading_does_not_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "decisions").mkdir(parents=True)
+            bad = VALID_DECISION.replace(
+                "### Exit path\n\nReversible.",
+                "```markdown\n### Exit path\n```",
+            )
+            (root / "docs" / "decisions" / "0001-sample.md").write_text(bad)
+            violations = m.check_structured_docs(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("### Exit path", violations[0])
+
     def test_standard_missing_verification_fails(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -320,6 +333,40 @@ class StructuredDocs(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("step 2", violations[0])
             self.assertIn("expect:", violations[0])
+
+    def test_runbook_empty_why_value_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "runbooks").mkdir(parents=True)
+            bad = VALID_RUNBOOK.replace("why: confirms behavior.", "why:")
+            (root / "docs" / "runbooks" / "verify-sample.md").write_text(bad)
+            violations = m.check_structured_docs(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("why:", violations[0])
+
+    def test_runbook_tilde_fenced_why_does_not_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "runbooks").mkdir(parents=True)
+            bad = VALID_RUNBOOK.replace(
+                "   why: confirms behavior.",
+                "   ~~~text\n   why: fake inside fence\n   ~~~",
+            )
+            (root / "docs" / "runbooks" / "verify-sample.md").write_text(bad)
+            violations = m.check_structured_docs(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("why:", violations[0])
+
+    def test_runbook_fenced_h2_comment_does_not_truncate_steps(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "runbooks").mkdir(parents=True)
+            doc = VALID_RUNBOOK.replace(
+                "1. Run check.",
+                "1. Run check.\n\n   ```bash\n## shell comment inside fence\n   echo ok\n   ```",
+            )
+            (root / "docs" / "runbooks" / "verify-sample.md").write_text(doc)
+            self.assertEqual(m.check_structured_docs(root), [])
 
 
 class Run(unittest.TestCase):

@@ -25,8 +25,11 @@ they appear in all capitals.
    `settings/default-skills.txt`.
 2. **Ownership-scoped native sync.** `scripts/sync.py` MUST manage only skills
    in `settings/default-skills.txt` and root files carrying `SYNC_MARKER`.
-   Foreign skills, user-retargeted symlinks, hand-authored root files, and
-   foreign settings/hooks MUST be preserved untouched ([D-0002](../decisions/0002-use-canonical-agents-skills-root-with-profile-scoped-symlinks.md)).
+   Unmanaged directories, foreign or user-retargeted symlinks, and hand-authored
+   root files MUST be preserved untouched; foreign settings keys and hooks MUST
+   be preserved during `apply` (on `remove`, unmanaged top-level keys remain
+   untouched while managed top-level keys restore to their pre-install
+   snapshots; [D-0002](../decisions/0002-use-canonical-agents-skills-root-with-profile-scoped-symlinks.md)).
 3. **Canonical content stays out of harness-owned directories.** `.claude/` and
    `.github/` hold repo-development configuration and CI automation only.
    Retired committed symlink projections (`.agents/skills`, `.claude/skills`,
@@ -34,16 +37,19 @@ they appear in all capitals.
    NOT reappear (`validate_projections`).
 4. **Independent skill installability.** Installing one skill upstream MUST NOT
    force adoption of the full personal workflow.
-5. **Eval repository boundary.** Behavioral scenarios, counter-scenarios,
+5. **No project-specific or employer-specific material.** Keep project-specific
+   deployment policy in its own project and keep employer-specific material out
+   of this repository.
+6. **Eval repository boundary.** Behavioral scenarios, counter-scenarios,
    harness runners, transcripts, and eval scoring tools live in the private
    `jonhill90/agent-evals` repository (#10). This repository retains only the
    narrow static-context checks `scripts/measure_e15.py` and
    `scripts/measure_context.py`.
-6. **Provenance ledger stays canonical here.**
+7. **Provenance ledger stays canonical here.**
    `docs/reference/provenance-manifest.md` remains in this repository because
    `validate_roster_credit` in `scripts/validate_repository.py` is its live
    consumer enforcing SPEC §10.1 rule 5 (#18).
-7. **Supervisor boundary.** Tmux-lane supervisor code (`scripts/supervisor/`)
+8. **Supervisor boundary.** Tmux-lane supervisor code (`scripts/supervisor/`)
    moved to `jonhill90/agent-supervisor` in Phase 1.5 (#179) and MUST NOT be
    re-added here.
 
@@ -96,8 +102,8 @@ docs/
 3. **Harness-specific extensions** MUST carry an explicit compatibility note
    and MUST NOT replace the portable workflow.
 4. **Agent definitions** live in `agents/<kebab-case>.md`, keep harness-specific
-   schemas in adapter directories, and validate tool lists as YAML arrays where
-   required.
+   projections or schemas in adapter directories, and validate tool lists as YAML
+   arrays where required.
 5. **Development workflow:**
    1. Orient in the repository and inspect current changes.
    2. Define observable success criteria.
@@ -152,8 +158,9 @@ docs/
    `security show-keychain-info`) only; enforced by
    `hooks/keychain-write-guard.sh`.
 3. **Distribution.** Use `npx skills` for project-local single-skill installs
-   and `scripts/sync.py apply` for user-scope multi-harness deployment. Generated
-   outputs MUST identify their canonical source via `SYNC_MARKER`.
+   and `scripts/sync.py apply` for user-scope multi-harness deployment. MUST NOT
+   hand-maintain a growing matrix of harness skill copies. Generated outputs
+   MUST identify their canonical source via `SYNC_MARKER`.
 4. **Authoring and hygiene guardrails.**
    - **Do:** use current primary documentation for changing formats and tools;
      install skills selectively; preserve progressive disclosure; keep generic

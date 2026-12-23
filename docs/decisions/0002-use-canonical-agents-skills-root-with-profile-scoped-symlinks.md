@@ -33,9 +33,12 @@ GUI-dependent plugins (such as desktop browser automation plugins).
 
 - **One canonical copy on disk:** Avoid duplicating rostered skill trees across
   four or more harness directories.
-- **Zero collateral damage:** Foreign skills, user-retargeted symlinks,
-  hand-authored root instruction files, and foreign settings/hooks must survive
-  every `apply`, `doctor`, and `remove`.
+- **Zero collateral damage:** Foreign skills (unmanaged directories and
+  symlinks pointing outside `~/.agents/skills/<name>`), user-retargeted
+  symlinks, and hand-authored root instruction files must survive every
+  `apply`, `doctor`, and `remove`; foreign settings keys and hooks must survive
+  `apply` and `doctor` (on `remove`, unmanaged top-level keys remain untouched
+  while managed top-level settings keys restore to their pre-install snapshots).
 - **Explicit machine profiles:** Desktop (`mac`) vs headless Linux (`jumpbox`)
   differences must be declarative and deterministic, never ad-hoc edits.
 - **Reversible deployment:** `sync.py remove` must cleanly undo only what

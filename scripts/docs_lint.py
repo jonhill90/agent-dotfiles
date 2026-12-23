@@ -140,16 +140,43 @@ def _parse_frontmatter(path: Path) -> tuple[dict[str, str] | None, str, str | No
     return data, body, None
 
 
+FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
+
+
+def _strip_fenced_blocks(text: str) -> str:
+    """Remove Markdown fenced code blocks (both backtick and tilde fences)
+    line-by-line so fenced comments or examples never spoof headings or steps."""
+    out: list[str] = []
+    fence_char = ""
+    fence_len = 0
+    for line in text.splitlines():
+        if not fence_char:
+            m = FENCE_OPEN_RE.match(line)
+            if m:
+                fence_char = m.group(1)[0]
+                fence_len = len(m.group(1))
+                continue
+            out.append(line)
+        else:
+            stripped = line.lstrip(" \t")
+            if stripped.startswith(fence_char * fence_len) and not stripped.strip(fence_char + " \t"):
+                fence_char = ""
+                fence_len = 0
+    return "\n".join(out)
+
+
 def _heading_set(body: str) -> set[str]:
+    cleaned = _strip_fenced_blocks(body)
     return {
         line.strip()
-        for line in body.splitlines()
+        for line in cleaned.splitlines()
         if line.startswith(("## ", "### "))
     }
 
 
 def _section_text(body: str, heading: str) -> str:
-    lines = body.splitlines()
+    cleaned = _strip_fenced_blocks(body)
+    lines = cleaned.splitlines()
     capturing = False
     collected: list[str] = []
     for line in lines:
@@ -357,8 +384,7 @@ def _check_runbook_file(path: Path, repo: Path) -> list[str]:
 
     steps_body = _section_text(body, "## Steps")
     if "## Steps" in headings:
-        steps_no_fences = re.sub(r"```.*?```", "", steps_body, flags=re.DOTALL)
-        numbered_steps = re.split(r"(?m)^(\d+)\.\s+", steps_no_fences)
+        numbered_steps = re.split(r"(?m)^(\d+)\.\s+", steps_body)
         # re.split with a capturing group yields [preamble, num1, text1, num2, text2, ...]
         step_pairs = [
             (numbered_steps[i], numbered_steps[i + 1])
@@ -370,11 +396,11 @@ def _check_runbook_file(path: Path, repo: Path) -> list[str]:
             )
         else:
             for step_num, step_text in step_pairs:
-                if not re.search(r"(?m)^\s*why:\s*\S", step_text):
+                if not re.search(r"(?m)^[ \t]*why:[ \t]*\S", step_text):
                     violations.append(
                         f"{rel}: step {step_num} in '## Steps' is missing a 'why:' line"
                     )
-                if not re.search(r"(?m)^\s*expect:\s*\S", step_text):
+                if not re.search(r"(?m)^[ \t]*expect:[ \t]*\S", step_text):
                     violations.append(
                         f"{rel}: step {step_num} in '## Steps' is missing an 'expect:' line"
                     )
