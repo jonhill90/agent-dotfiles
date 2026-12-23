@@ -1,49 +1,35 @@
 #!/usr/bin/env python3
-"""Enforce the docs standard (P12 item 2, agent-estate-lanes/run/
-iteration-queue.md): three rules, all hard failures, none advisory.
+"""Enforce the kind-based docs/ layout and structured document contracts
+(aligned with Central Hub D-0012, MADR 4 decisions, STD-NNNN standards, and
+runbook structure). Four hard-fail rules, pure Python 3 stdlib:
 
-Classification (which doc is canonical/historical/research) is a human
-judgment call. In THIS repository that judgment was already made and
-already executed by #345 ("docs: organize canonical knowledge surfaces"):
-every doc that used to live flat under docs/ is now either real content
-under docs/canonical/, docs/historical/, or docs/research/, or a 5-line
-TOMBSTONE at its old flat path pointing forward to where the content
-actually lives. This script does not re-sort anything and does not
-re-decide any classification -- it only enforces the structural
-invariants that judgment call depends on staying true, going forward,
-without a human re-checking it by hand on every PR:
+  1. Kind-based docs/ layout: directly under docs/, only living entry points
+     on ROOT_ALLOWLIST (README.md, PRD.md, SPEC.md) are allowed, and every
+     subdirectory must be in CLASSIFIED_SUBDIRS (decisions, standards,
+     reference, runbooks, historical, corpus, research). Active kind folders
+     (decisions, standards, reference, runbooks) must contain a README.md
+     index. Forbidden folders (canonical, plans, playbooks, how-to,
+     tutorials, evidence, adr) and unclassified loose files fail loudly.
+  2. No state files (.json / .jsonl) anywhere under docs/, recursively.
+  3. Zero full-text duplicates by sha256 across all tracked .md and .py
+     files in the repository (symlinks such as CLAUDE.md -> AGENTS.md are
+     aliases, not copies).
+  4. Structured document contracts:
+     - docs/decisions/NNNN-<slug>.md: MADR 4 front matter + required sections
+       including an Exit path.
+     - docs/standards/NNNN-<slug>.md: STD-NNNN front matter + Rule(s) and
+       Verification sections.
+     - docs/runbooks/<verb>-<object>.md: runbook front matter + required
+       sections including why: and expect: lines under ## Steps.
 
-  1. No unclassified root file directly under docs/. Every real doc lives
-     in docs/canonical/, docs/historical/, docs/research/, or docs/corpus/
-     (all pre-existing, #345-created or earlier). A file sitting directly
-     under docs/ is allowed in exactly two shapes: named on ROOT_ALLOWLIST
-     below with a stated reason (a genuine entry point, e.g. the taxonomy
-     index itself, or a known, already-decided exception awaiting Jon's
-     say-so -- never a place to dump a new file to dodge classification),
-     or a TOMBSTONE: a real routing stub whose own three fixed lines match
-     TOMBSTONE_LINE2 below and whose link target resolves to a real file
-     under one of the four classified subdirectories. A stub whose link
-     target does NOT resolve (a typo, a target that was itself since
-     moved or deleted) is NOT exempt -- that is a broken tombstone, which
-     is worse than an unclassified file because it looks routed and isn't.
-  2. No state file (.json/.jsonl) anywhere under docs/, recursively.
-     Documentation and generated/derived state are different trees.
-  3. Zero full-text duplicates by checksum, across every tracked .md and
-     .py file in the repo. A symlink (e.g. CLAUDE.md -> AGENTS.md, this
-     repo's own multi-harness entry-point convention) is excluded: it is
-     an alias to one file, not an independent copy that can drift.
+Every check function takes `repo` as an explicit parameter so unit tests in
+tests/test_docs_lint.py run against isolated throwaway fixtures.
 
-Every check function takes `repo` as its own parameter, never a
-module-level default -- tests/test_docs_lint.py points these at
-throwaway fixture directories, never this repository's own tree.
-
-Exit 0 = all three rules hold. Exit 1 = at least one violation, printed
-with the specific path so a fix is mechanical, not a re-investigation.
-This script does not repair anything.
-
-Run: python3 scripts/docs_lint.py
+Run: python3 -I scripts/docs_lint.py
 """
+
 from __future__ import annotations
+
 import hashlib
 import re
 import subprocess
@@ -52,94 +38,203 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 
-# Genuine entry points a reader expects directly under docs/, or a known,
-# already-recorded exception awaiting Jon's own decision -- never a place
-# to drop a new file to dodge classification. Each entry needs a reason.
 ROOT_ALLOWLIST = {
-    "index.md": "the docs/ taxonomy signpost #345 created -- routes to "
-                "canonical/historical, the one file at this level that is "
-                "genuinely an index, not a doc that needs its own home.",
-    ".gitkeep": "P12 Phase 1's own DELETE-CANDIDATE (run/p12-dotfiles-"
-                "disposition.md): a vestigial empty-dir placeholder docs/ "
-                "has not needed since before its own history. Listed for "
-                "Jon, not deleted by this or any pass without his say-so "
-                "-- named here so the lint does not flag a file already "
-                "on record as a known, undecided exception.",
+    "README.md": "canonical map of all documentation by kind",
+    "PRD.md": "living product requirements document",
+    "SPEC.md": "living technical specification",
 }
 
-CLASSIFIED_SUBDIRS = {"canonical", "historical", "research", "corpus"}
+CLASSIFIED_SUBDIRS = {
+    "decisions",
+    "standards",
+    "reference",
+    "runbooks",
+    "historical",
+    "corpus",
+    "research",
+}
 
-# The fixed second content line every real tombstone #345 created carries
-# (line 1 is "# <name>", line 2 blank, line 3 this, line 4 blank, line 5
-# the forwarding link) -- verified against every tombstone in the real
-# tree before being hardcoded here, not guessed.
-TOMBSTONE_LINE3 = "Status: superseded routing location. Canonical content moved, not copied."
-TOMBSTONE_LINK_RE = re.compile(r"^Continue to \[[^\]]+\]\(([^)]+)\)\.$")
+REQUIRED_INDEX_SUBDIRS = {
+    "decisions",
+    "standards",
+    "reference",
+    "runbooks",
+}
+
+NUMBERED_DOC_RE = re.compile(r"^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+RUNBOOK_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+DECISION_REQUIRED_FIELDS = (
+    "id",
+    "title",
+    "status",
+    "date",
+    "decision-makers",
+    "revisit-when",
+)
+DECISION_STATUSES = {"proposed", "accepted", "rejected", "superseded", "deprecated"}
+DECISION_REQUIRED_HEADINGS = (
+    "## Context and Problem Statement",
+    "## Decision Drivers",
+    "## Considered Options",
+    "## Decision Outcome",
+    "## Pros and Cons of the Options",
+    "## More Information",
+)
+
+STANDARD_REQUIRED_FIELDS = ("id", "title", "status", "scope", "check")
+STANDARD_STATUSES = {"proposed", "active", "deprecated", "retired"}
+
+RUNBOOK_REQUIRED_FIELDS = ("title", "status", "kind", "trigger", "outcome", "needs")
+RUNBOOK_STATUSES = {"draft", "tested", "superseded", "retired"}
+RUNBOOK_KINDS = {"manual", "automated"}
+RUNBOOK_REQUIRED_HEADINGS = (
+    "## Before you start",
+    "## Steps",
+    "## If it fails",
+    "## Afterwards",
+    "## Related",
+)
 
 
-def _is_valid_tombstone(path: Path, docs: Path) -> bool:
-    """A real tombstone: line 3 matches exactly, and line 5's link target
-    resolves to a real file under one of the classified subdirectories.
-    A stub whose target is missing or points somewhere unclassified is
-    NOT valid -- it is a broken routing stub, not a legitimate exception."""
+def _parse_frontmatter(path: Path) -> tuple[dict[str, str] | None, str, str | None]:
+    """Parse flat YAML front matter using stdlib only.
+
+    Returns (mapping, body, error). Keys with blank values stay present with
+    empty string values so callers can tell missing keys from empty ones.
+    """
     try:
-        lines = path.read_text(encoding="utf-8", errors="strict").splitlines()
-    except (OSError, UnicodeError):
-        return False
-    if len(lines) < 5 or lines[2] != TOMBSTONE_LINE3:
-        return False
-    m = TOMBSTONE_LINK_RE.match(lines[4])
-    if not m:
-        return False
-    target = (path.parent / m.group(1)).resolve()
-    try:
-        rel = target.relative_to(docs.resolve())
-    except (ValueError, OSError):
-        return False
-    if not rel.parts or rel.parts[0] not in CLASSIFIED_SUBDIRS:
-        return False
-    return target.is_file()
+        text = path.read_text(encoding="utf-8", errors="strict")
+    except (OSError, UnicodeError) as exc:
+        return None, "", f"unreadable UTF-8: {exc}"
+
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None, text, "missing opening YAML front matter delimiter '---'"
+
+    closing = None
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == "---":
+            closing = idx
+            break
+    if closing is None:
+        return None, text, "unclosed YAML front matter block"
+
+    data: dict[str, str] = {}
+    for raw in lines[1:closing]:
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if raw.startswith((" ", "\t")):
+            continue
+        if ":" not in raw:
+            continue
+        key, _, value = raw.partition(":")
+        val = value.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        data[key.strip()] = val
+
+    body = "\n".join(lines[closing + 1 :])
+    return data, body, None
+
+
+FENCE_OPEN_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})")
+
+
+def _strip_fenced_blocks(text: str) -> str:
+    """Remove Markdown fenced code blocks (both backtick and tilde fences)
+    line-by-line so fenced comments or examples never spoof headings or steps."""
+    out: list[str] = []
+    fence_char = ""
+    fence_len = 0
+    for line in text.splitlines():
+        if not fence_char:
+            m = FENCE_OPEN_RE.match(line)
+            if m:
+                fence_char = m.group(1)[0]
+                fence_len = len(m.group(1))
+                continue
+            out.append(line)
+        else:
+            stripped = line.lstrip(" \t")
+            if re.fullmatch(rf"{re.escape(fence_char)}{{{fence_len},}}[ \t]*", stripped):
+                fence_char = ""
+                fence_len = 0
+    return "\n".join(out)
+
+
+def _heading_set(body: str) -> set[str]:
+    cleaned = _strip_fenced_blocks(body)
+    return {
+        line.strip()
+        for line in cleaned.splitlines()
+        if line.startswith(("## ", "### "))
+    }
+
+
+def _section_text(body: str, heading: str) -> str:
+    cleaned = _strip_fenced_blocks(body)
+    lines = cleaned.splitlines()
+    capturing = False
+    collected: list[str] = []
+    for line in lines:
+        if line.strip() == heading:
+            capturing = True
+            continue
+        if capturing and line.startswith("## "):
+            break
+        if capturing:
+            collected.append(line)
+    return "\n".join(collected)
 
 
 def check_unclassified_root_files(repo: Path) -> list[str]:
-    """Rule 1: every direct child of docs/ is a classified subdirectory,
-    a file on ROOT_ALLOWLIST, or a valid tombstone (see above)."""
+    """Rule 1: kind-based docs/ layout and required folder README indexes."""
     docs = repo / "docs"
-    violations = []
+    violations: list[str] = []
     if not docs.is_dir():
         return violations
+
     for entry in sorted(docs.iterdir()):
         if entry.is_dir():
             if entry.name not in CLASSIFIED_SUBDIRS:
                 violations.append(
                     f"docs/{entry.name}/: unrecognized top-level directory "
-                    f"(expected one of {sorted(CLASSIFIED_SUBDIRS)})")
+                    f"(expected one of {sorted(CLASSIFIED_SUBDIRS)})"
+                )
+            elif entry.name in REQUIRED_INDEX_SUBDIRS and not (entry / "README.md").is_file():
+                violations.append(
+                    f"docs/{entry.name}/: missing required README.md index"
+                )
             continue
+
         if entry.name in ROOT_ALLOWLIST:
             continue
-        if _is_valid_tombstone(entry, docs):
-            continue
+
         violations.append(
-            f"docs/{entry.name}: unclassified root file -- not on "
-            f"ROOT_ALLOWLIST and not a valid tombstone (a stub whose "
-            f"line 3 matches the standard wording and whose forwarding "
-            f"link resolves to a real file under docs/canonical/, "
-            f"docs/historical/, docs/research/, or docs/corpus/)")
+            f"docs/{entry.name}: unclassified root file -- only "
+            f"{sorted(ROOT_ALLOWLIST)} are allowed directly under docs/; "
+            f"place documents in {sorted(CLASSIFIED_SUBDIRS)}"
+        )
+
     return violations
 
 
 def check_no_state_files_in_docs(repo: Path) -> list[str]:
     """Rule 2: no .json/.jsonl anywhere under docs/, recursively."""
     docs = repo / "docs"
-    violations = []
+    violations: list[str] = []
     if not docs.is_dir():
         return violations
     for p in sorted(docs.rglob("*")):
         if p.suffix in (".json", ".jsonl"):
             violations.append(
                 f"{p.relative_to(repo)}: state file under docs/ -- "
-                f"documentation and generated/derived state are different "
-                f"trees, this does not belong here")
+                "documentation and generated/derived state are different "
+                "trees, this does not belong here"
+            )
     return violations
 
 
@@ -148,7 +243,9 @@ def check_zero_duplicate_checksums(repo: Path) -> list[str]:
     byte content. Scope is the whole repo, not just docs/."""
     out = subprocess.run(
         ["git", "-C", str(repo), "ls-files", "*.md", "*.py"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     by_hash: dict[str, list[str]] = {}
     for rel in out.splitlines():
@@ -156,26 +253,193 @@ def check_zero_duplicate_checksums(repo: Path) -> list[str]:
             continue
         path = repo / rel
         if path.is_symlink() or not path.is_file():
-            # CLAUDE.md -> AGENTS.md is this repo's own real shape: an
-            # ALIAS to one file, not an independent copy that can drift.
+            # Symlinks (e.g. CLAUDE.md -> AGENTS.md) are aliases, not copies.
             continue
         h = hashlib.sha256(path.read_bytes()).hexdigest()
         by_hash.setdefault(h, []).append(rel)
-    violations = []
+    violations: list[str] = []
     for h, paths in sorted(by_hash.items()):
         if len(paths) > 1:
             violations.append(
-                f"full-text duplicate (sha256 {h[:12]}): {', '.join(sorted(paths))}")
+                f"full-text duplicate (sha256 {h[:12]}): {', '.join(sorted(paths))}"
+            )
+    return violations
+
+
+def _check_decision_file(path: Path, repo: Path) -> list[str]:
+    rel = path.relative_to(repo)
+    violations: list[str] = []
+    match = NUMBERED_DOC_RE.fullmatch(path.name)
+    if not match:
+        violations.append(
+            f"{rel}: decision filename must match NNNN-kebab-slug.md"
+        )
+    expected_id = f"D-{match.group(1)}" if match else None
+
+    fm, body, err = _parse_frontmatter(path)
+    if err or fm is None:
+        return violations + [f"{rel}: {err}"]
+
+    for field in DECISION_REQUIRED_FIELDS:
+        if not fm.get(field, "").strip():
+            violations.append(f"{rel}: missing required front matter field '{field}'")
+
+    if expected_id and fm.get("id") != expected_id:
+        violations.append(
+            f"{rel}: front matter id {fm.get('id')!r} must match filename ({expected_id!r})"
+        )
+    status = fm.get("status", "")
+    if status and status not in DECISION_STATUSES:
+        violations.append(
+            f"{rel}: invalid decision status {status!r} "
+            f"(expected one of {sorted(DECISION_STATUSES)})"
+        )
+    date_val = fm.get("date", "")
+    if date_val and not DATE_RE.fullmatch(date_val):
+        violations.append(f"{rel}: date {date_val!r} must match YYYY-MM-DD")
+
+    headings = _heading_set(body)
+    for heading in DECISION_REQUIRED_HEADINGS:
+        if heading not in headings:
+            violations.append(f"{rel}: missing required section '{heading}'")
+    if "### Exit path" not in headings:
+        violations.append(f"{rel}: missing required section '### Exit path'")
+
+    return violations
+
+
+def _check_standard_file(path: Path, repo: Path) -> list[str]:
+    rel = path.relative_to(repo)
+    violations: list[str] = []
+    match = NUMBERED_DOC_RE.fullmatch(path.name)
+    if not match:
+        violations.append(
+            f"{rel}: standard filename must match NNNN-kebab-slug.md"
+        )
+    expected_id = f"STD-{match.group(1)}" if match else None
+
+    fm, body, err = _parse_frontmatter(path)
+    if err or fm is None:
+        return violations + [f"{rel}: {err}"]
+
+    for field in STANDARD_REQUIRED_FIELDS:
+        if not fm.get(field, "").strip():
+            violations.append(f"{rel}: missing required front matter field '{field}'")
+
+    if expected_id and fm.get("id") != expected_id:
+        violations.append(
+            f"{rel}: front matter id {fm.get('id')!r} must match filename ({expected_id!r})"
+        )
+    status = fm.get("status", "")
+    if status and status not in STANDARD_STATUSES:
+        violations.append(
+            f"{rel}: invalid standard status {status!r} "
+            f"(expected one of {sorted(STANDARD_STATUSES)})"
+        )
+
+    headings = _heading_set(body)
+    if "## Rule" not in headings and "## Rules" not in headings:
+        violations.append(f"{rel}: missing required section '## Rule' or '## Rules'")
+    if "## Verification" not in headings and "## How it is checked" not in headings:
+        violations.append(
+            f"{rel}: missing required section '## Verification' or '## How it is checked'"
+        )
+
+    return violations
+
+
+def _check_runbook_file(path: Path, repo: Path) -> list[str]:
+    rel = path.relative_to(repo)
+    violations: list[str] = []
+    if not RUNBOOK_NAME_RE.fullmatch(path.name):
+        violations.append(
+            f"{rel}: runbook filename must be lowercase kebab-case .md"
+        )
+
+    fm, body, err = _parse_frontmatter(path)
+    if err or fm is None:
+        return violations + [f"{rel}: {err}"]
+
+    for field in RUNBOOK_REQUIRED_FIELDS:
+        if not fm.get(field, "").strip():
+            violations.append(f"{rel}: missing required front matter field '{field}'")
+
+    status = fm.get("status", "")
+    if status and status not in RUNBOOK_STATUSES:
+        violations.append(
+            f"{rel}: invalid runbook status {status!r} "
+            f"(expected one of {sorted(RUNBOOK_STATUSES)})"
+        )
+    kind = fm.get("kind", "")
+    if kind and kind not in RUNBOOK_KINDS:
+        violations.append(
+            f"{rel}: invalid runbook kind {kind!r} "
+            f"(expected one of {sorted(RUNBOOK_KINDS)})"
+        )
+
+    headings = _heading_set(body)
+    for heading in RUNBOOK_REQUIRED_HEADINGS:
+        if heading not in headings:
+            violations.append(f"{rel}: missing required section '{heading}'")
+
+    steps_body = _section_text(body, "## Steps")
+    if "## Steps" in headings:
+        numbered_steps = re.split(r"(?m)^(\d+)\.\s+", steps_body)
+        # re.split with a capturing group yields [preamble, num1, text1, num2, text2, ...]
+        step_pairs = [
+            (numbered_steps[i], numbered_steps[i + 1])
+            for i in range(1, len(numbered_steps) - 1, 2)
+        ]
+        if not step_pairs:
+            violations.append(
+                f"{rel}: '## Steps' must contain at least one numbered step"
+            )
+        else:
+            for step_num, step_text in step_pairs:
+                if not re.search(r"(?m)^[ \t]*why:[ \t]*\S", step_text):
+                    violations.append(
+                        f"{rel}: step {step_num} in '## Steps' is missing a 'why:' line"
+                    )
+                if not re.search(r"(?m)^[ \t]*expect:[ \t]*\S", step_text):
+                    violations.append(
+                        f"{rel}: step {step_num} in '## Steps' is missing an 'expect:' line"
+                    )
+
+    return violations
+
+
+def check_structured_docs(repo: Path) -> list[str]:
+    """Rule 4: enforce MADR 4 decisions, STD-NNNN standards, and D-0012 runbooks."""
+    docs = repo / "docs"
+    violations: list[str] = []
+    if not docs.is_dir():
+        return violations
+
+    checks = (
+        ("decisions", _check_decision_file),
+        ("standards", _check_standard_file),
+        ("runbooks", _check_runbook_file),
+    )
+    for subdir, fn in checks:
+        folder = docs / subdir
+        if not folder.is_dir():
+            continue
+        for entry in sorted(folder.glob("*.md")):
+            if entry.name == "README.md":
+                continue
+            violations.extend(fn(entry, repo))
+
     return violations
 
 
 def run(repo: Path) -> tuple[int, list[str]]:
     checks = [
-        ("no unclassified root files under docs/", check_unclassified_root_files),
+        ("kind-based docs/ layout and folder indexes", check_unclassified_root_files),
         ("no state files under docs/", check_no_state_files_in_docs),
         ("zero full-text duplicates by checksum", check_zero_duplicate_checksums),
+        ("structured decisions, standards, and runbooks", check_structured_docs),
     ]
-    lines = []
+    lines: list[str] = []
     total = 0
     for label, fn in checks:
         violations = fn(repo)
@@ -188,9 +452,11 @@ def run(repo: Path) -> tuple[int, list[str]]:
         total += len(violations)
     lines.append("")
     if total:
-        lines.append(f"docs-lint: {total} violation(s). Fix them; this script does not repair anything.")
+        lines.append(
+            f"docs-lint: {total} violation(s). Fix them; this script does not repair anything."
+        )
         return 1, lines
-    lines.append("docs-lint: all three rules hold.")
+    lines.append("docs-lint: all four rules hold.")
     return 0, lines
 
 

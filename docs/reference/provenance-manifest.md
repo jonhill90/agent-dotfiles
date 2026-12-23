@@ -9,7 +9,7 @@ updated: 2026-09-06T23:27:40+00:00
 Successor to [migration-audit.md](../historical/migration-audit.md). Every
 adopt / adapt / author / reject decision for agent-dotfiles content and
 tooling, with source and rationale. Open rows are closed only by eval
-results files under `tests/evals/results/`, per [SPEC.md](SPEC.md) §10.
+results files under `tests/evals/results/`, per [SPEC.md](../SPEC.md) §10.
 
 **Ownership (2026-08-09, #10):** eval scenarios, counter-scenarios,
 acceptance checks, the harness runner, results/transcripts, and the
