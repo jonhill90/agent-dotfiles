@@ -23,9 +23,9 @@ states plainly what is not yet true.
 
 ## How this was measured
 
-`agent-dotfiles`'s `scripts/memory_lint.py` (agent-dotfiles#280/#281, merged
-to `origin/main` as of `448eca7`) is a read-only, deterministic linter built
-for exactly this vault. Run against the live vault today:
+The 2026-08-23 snapshot below was measured using the former read-only OKF
+linter `scripts/memory_lint.py` (since retired after the pre-INMAPS `agent/`
+vault layout was retired; see [memory.md](memory.md)):
 
 ```
 $ python3 scripts/memory_lint.py --json
@@ -61,7 +61,7 @@ properly" is not yet a clean pass.
 ## Prerequisite 2 — memory iterated to something solid
 
 This is where `memory-needs-its-own-loop` (2026-08-15) and the OKF v0.2 gap
-report (`docs/okf-adoption-280.md`) point at the same unclosed gap from two
+report (#280, archived in git history) point at the same unclosed gap from two
 directions.
 
 | Criterion | Measured | Status |
@@ -69,8 +69,8 @@ directions.
 | OKF v0.2 conformance floor (parseable frontmatter, non-empty `type`) | 69/69 | **TRUE** |
 | Recommended fields (`title`, `description`) near-complete | title 69/69, description 67/69 | **TRUE (near)** |
 | Trust/lifecycle fields exist so staleness and verification are checkable from frontmatter, not re-derived by rereading every fact | `generated`, `verified`, `status`, `stale_after`, `sources` — **0/69 on every field** | **NOT TRUE** |
-| No duplicate or contradicting facts | 0 exact-duplicate groups, 0 similar-slug pairs flagged | **TRUE, as far as this detector reaches** — it only catches identical bodies or near-identical slugs; semantic contradiction between differently-worded facts is out of its reach (linter's own scope, `docs/okf-adoption-280.md` §3: "detect and report... judgement needs a model in the loop") |
-| A recurring loop exists that sweeps transcripts for uncaptured intent, re-verifies facts against current reality, and surfaces contradictions/staleness for action | `mine-transcripts` and `memory_lint.py` both exist and work; **nothing schedules either, and nothing acts on their findings** | **NOT TRUE** |
+| No duplicate or contradicting facts | 0 exact-duplicate groups, 0 similar-slug pairs flagged | **TRUE, as far as this detector reaches** — it only catches identical bodies or near-identical slugs; semantic contradiction between differently-worded facts is out of its reach (linter's own scope per #280: "detect and report... judgement needs a model in the loop") |
+| A recurring loop exists that sweeps transcripts for uncaptured intent, re-verifies facts against current reality, and surfaces contradictions/staleness for action | `mine-transcripts` and the former `memory_lint.py` existed at measurement time; **nothing scheduled either, and nothing acted on their findings** | **NOT TRUE** |
 | Cross-harness write-back and recall work | Demonstrated once: E12, 2026-07-12, `tests/evals/results/2026-07-12-e12-memory-writeback.md` (private `jonhill90/agent-evals`, not publicly re-checkable) | **Evidence exists, but is a single point-in-time proof, not a repeatable or continuous check** |
 
 The two real blockers here are the same one Jon named directly:
@@ -78,16 +78,15 @@ The two real blockers here are the same one Jon named directly:
 eventually setup a loop to build the perfect memory"* — and that fact is
 explicit that this is *"recorded as an ask, not as work in progress."*
 Nothing in this pass found that to have changed. The trust/lifecycle field
-gap is the same problem from the linter's side: `docs/okf-adoption-280.md`'s
-own migration design left backfilling those fields to "the AI side of the
-boundary... reviewed and applied one fact at a time," which is loop work
-that has not started.
+gap is the same problem from the linter's side: the #280 migration design left
+backfilling those fields to "the AI side of the boundary... reviewed and applied
+one fact at a time," which is loop work that has not started.
 
 ## Prerequisite 3 — the storage question settled
 
 Out of scope for *this* gate on purpose: the override this doc is about is
 whether to point each harness at the **existing shared vault**, which
-already has a settled format (OKF markdown, `docs/memory.md`). The open
+already has a settled format (OKF markdown, [memory.md](memory.md)). The open
 storage question Jon reserved (agent-tui#116) is about a **different,
 not-yet-built tier** — per-agent memory with a knowledge graph — and is not
 a precondition for the shared-vault override. Listed here only so the two
@@ -101,9 +100,10 @@ are not conflated:
 
 ## What is NOT yet true — the actual gap the override is waiting on
 
-1. **No recurring memory loop.** `memory_lint.py` and `mine-transcripts`
-   exist as tools; nothing schedules them and nothing consumes their output.
-   This is the headline gap — it's the literal content of
+1. **No recurring memory loop.** Point-in-time lint and transcript-mining tools
+   existed at measurement time (`memory_lint.py` was later retired alongside the
+   pre-INMAPS `agent/` layout); nothing scheduled them and nothing consumed
+   their output. This is the headline gap — it's the literal content of
    `memory-needs-its-own-loop` and remains unclosed.
 2. **Trust/lifecycle fields are at 0/69 across the board.** Staleness and
    verification cannot be checked from frontmatter today; every fact reads
@@ -147,9 +147,9 @@ No fact was deleted to make a link resolve, and no fact was invented to fill
 a forward reference — writing those nine facts is real judgement work,
 explicitly out of this pass's scope. The nine are now recorded in a new
 vault file, `agent/pending-links.md` (outside `01 - Notes/`, same tier as
-`index.md`/`log.md`), so a later run of `memory_lint.py`'s link-integrity
-check does not re-discover and re-litigate the same nine gaps — each stays
-correctly flagged until its target fact is actually written.
+`index.md`/`log.md`), so later link-integrity runs would not re-discover and
+re-litigate the same nine gaps — each stays correctly flagged until its target
+fact is actually written.
 
 This does not touch the storage-backend question (agent-tui#116, still
 reserved to Jon) and does not change prerequisite 2's blocking status —

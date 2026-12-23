@@ -23,9 +23,10 @@ fresh design pass would suggest starting from. In order:
    puts scope **outside** the artifact, and `01 - Notes/`'s own semantic-
    kebab filenames are concept identity, not a scope label. One vault, one
    index, not a file per project. **Build the detector, not the scheme** —
-   and the detector (`scripts/memory_lint.py`'s `index-cap` check, citing
-   this issue by number in its own output) already exists and already
-   reports the review (80%) and decide (100%) thresholds this thread set.
+   the review (80%) and decide (100%) thresholds set by this thread were first
+   implemented in the former `scripts/memory_lint.py` (since retired alongside
+   the pre-INMAPS `agent/` vault layout; current vault checks belong in the
+   vault's own `99 - Meta/` tooling per [memory.md](memory.md)).
 2. **Jon's standing constraint on this thread**: the end state is the
    existing vault + OKF + a RAG, composed, not one store replacing another;
    RAG is explicitly not needed now and must not be built, scheduled, or
@@ -64,7 +65,7 @@ Per store:
 
 | Store | Who sees its map, and when | Mechanism |
 |---|---|---|
-| **Shared vault** | Every agent, every session, unconditionally. | the bundle-root `index.md` — already built, already the one file read at session start (`docs/memory.md`'s own Behavior section), already mechanically verified complete and accurate (below). |
+| **Shared vault** | Every agent, every session, unconditionally. | the bundle-root `index.md` — already built, already the one file read at session start ([memory.md](memory.md)'s own Behavior section), already verified complete and accurate (below). |
 | **Per-agent knowledge** | The owning agent only, on its own schedule (not necessarily session-start — the boundary comment frames this as agent/lane-scoped, and a lane's own knowledge is naturally consulted when that lane is working, not by every other agent by default). | **Not built.** Backend reserved to Jon. What's specified here is the one property any backend must satisfy — see below. |
 | **Corpus ledger** | No agent browses it directly for answers. It is a derivation source, not a consumption surface, by the boundary decision's own wording — judged items promote out of it into the vault or per-agent knowledge, which is where an agent actually reads from. | No map-before-search requirement applies here at all; there is nothing to disclose progressively because there is no direct consumption path to disclose it *to*. Naming this explicitly so "scope which agent sees what" is not misread as implying the ledger needs a consumption-facing index it was deliberately never given one. |
 | **RAG** | Deferred. Not built, not scheduled. When it exists, it sits behind a router that tries a curated answer (vault or per-agent knowledge) first — its own map-analog (an embeddings index) is a different mechanism entirely and is explicitly out of scope for this document. | N/A yet. |
@@ -98,9 +99,10 @@ choice without making it:
    cost across candidates.
 3. **The inventory stays bounded and does not itself require search to
    consult.** `index.md` enforces this today via a declared cap (see
-   `docs/memory.md` and the vault's own `99 - Meta/index-contract.md` for
-   the current limit) with review/decide thresholds already wired into
-   `scripts/memory_lint.py`. A per-agent backend does
+   [memory.md](memory.md) and the vault's own `99 - Meta/index-contract.md` for
+   the current limit) with review/decide thresholds (originally measured by the
+   former `scripts/memory_lint.py` and now owned by the vault's `99 - Meta/`
+   tooling). A per-agent backend does
    not have to use the same numbers, but its own inventory needs some
    bound and some detection for approaching it — the identical shape,
    applied to a different store, not a new invention.
@@ -114,9 +116,11 @@ stated target to be measured against, not to pre-run the measurement.
 
 ## What's already mechanically verified today, cited rather than rebuilt
 
-The shared vault's own map already satisfies every clause of the contract
-above, and `scripts/memory_lint.py` already proves it on every run rather
-than asserting it:
+The shared vault's own map satisfies every clause of the contract above. The
+2026-08-23 measurement below was captured with the former `scripts/memory_lint.py`
+(retired alongside the pre-INMAPS `agent/` vault layout; current vault
+validation lives in the vault's own `99 - Meta/` tooling per
+[memory.md](memory.md)):
 
 ```
 $ python3 scripts/memory_lint.py --json
@@ -127,7 +131,7 @@ index:     0 index.md links point at a fact that no longer exists
 
 Clause 1 (enumerable, separate from full content): `index.md`'s own
 one-link-one-description-per-fact shape, unchanged. Clause 2 (loadable
-before search): `docs/memory.md`'s own Behavior section, unchanged — read
+before search): [memory.md](memory.md)'s own Behavior section, unchanged — read
 at session start, before any fact file is opened. Clause 3 (bounded, with
 detection): the `index-cap` check above, citing this issue's own
 review/decide thresholds by number. No new code was needed to establish

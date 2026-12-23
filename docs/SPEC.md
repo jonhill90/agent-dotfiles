@@ -221,17 +221,14 @@ mechanism (§4.1) are unchanged and still live here.
 - **Jon's own hooks** (validation, safety checks) live in `hooks/` as
   plain scripts; per-harness wiring is installer-owned:
   - Claude Code: wrapper merges hook entries into `~/.claude/settings.json`.
-    **Implemented 2026-08-19 (agent-dotfiles#276), extended 2026-08-30
-    (agent-estate#665):** seven `PreToolUse`
-    guards — destructive tmux verbs, protected tmux targets, commits to
-    `main`, `gh api` body-posting footguns, a lane closing its own issue,
-    and ad hoc writes to the live ledger, and macOS Keychain writes — each
-    blocking with exit 2 and a named reason. `scripts/sync.py`'s
-    `resolve_hook_commands()` rewrites the
-    fragment's repo-relative `hooks/*.sh` commands to this install's
-    absolute path before merging into the live file. See `hooks/README.md`
-    for the full enumeration this issue produced, including what stayed
-    prose and why.
+    **Implemented in `hooks/`:** four `PreToolUse` Bash guards — destructive
+    tmux verbs, commits to `main`, `gh api` body-posting footguns, and macOS
+    Keychain writes — each blocking with exit 2 and a named reason, plus the
+    global `no-coauthor-trailer` git `commit-msg` hook. `scripts/sync.py`'s
+    `resolve_hook_commands()` rewrites the fragment's repo-relative
+    `hooks/*.sh` commands to this install's absolute path before merging into
+    the live file. See `hooks/README.md` for the full guard set and shared
+    fail-closed parser contract.
   - Pi: wrapper installs a thin extension (TS module) that shells out to
     the same `hooks/` scripts on `session_start` / `agent_end`. **Not yet
     built** — agent-dotfiles#276 scoped to Claude Code only.
@@ -289,8 +286,7 @@ mechanism (§4.1) are unchanged and still live here.
 synced by dotfiles. Read progressively from Start Here and the capped index.
 Ordinary writes use the reviewed tool: Inbox draft → ID-named stable note;
 supersession preserves deprecated notes. This replaces direct file writes and
-semantic filenames. The [previous contract](historical/memory-contract-before-inmaps.md)
-is preserved as historical evidence, not active instruction.
+semantic filenames (pre-INMAPS history remains in git history).
 
 ### 14.1 Today's mechanism, and it is the only one
 
@@ -338,7 +334,7 @@ tmux/ACP adapters this section describes moved to `jonhill90/agent-supervisor`
 stays canonical, but "the core" is now that repository's code, not this one's.
 The core/adapter split described in §15.1 is unchanged by the move; only the
 core's location changed, and where this spec itself should live is the same
-open question noted in §14 (`docs/supervisor-extraction-plan-179.md` §11).
+open question noted in §14 (documented in #179's extraction plan in git history).
 
 ### 15.1 What the core owns vs. what an adapter owns
 

@@ -165,7 +165,7 @@ private repository jonhill90/agent-evals, evidence unavailable publicly.
    docs (Claude Code, Agent Skills spec, engineering posts), OpenAI Codex
    docs, GitHub Copilot docs, Pi docs, Google New-SDLC paper, prior
    RESEARCH.md.
-2. **Provenance manifest.** Successor to `docs/migration-audit.md`: every
+2. **Provenance manifest.** Successor to the initial migration audit (retained in git history): every
    adopt / adapt / author / reject decision recorded with source and
    rationale.
 3. **APM verification.** APM is the lead candidate for the sync backbone
@@ -263,7 +263,7 @@ private repository jonhill90/agent-evals, evidence unavailable publicly.
 
 | Decision | Choice |
 |---|---|
-| Tracker | GitHub Issues on this repository. `gh` is already the canonical CLI and needs no credential a machine does not already have; conventions in `docs/work-tracking.md` |
+| Tracker | GitHub Issues on this repository. `gh` is already the canonical CLI and needs no credential a machine does not already have; conventions in [work-tracking.md](reference/work-tracking.md) |
 | Canonical vs tracked | `docs/SPEC.md` §11–§13 and the provenance manifest stay canonical. Issues cite sections rather than restating them; the SPEC wins on disagreement |
 | What earns an issue | Open work, and parked decisions whose revisit trigger would otherwise never fire. Not finished work — git and the manifest own history |
 | Rubric bypass, recorded | Neither this tracker nor the one it replaced was scored against `tests/evals/acceptance/`, though comparable check files exist for both. This decision is therefore weaker than the rows around it and is the one most open to revisiting on evidence |

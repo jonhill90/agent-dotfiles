@@ -162,7 +162,7 @@ class UnclassifiedRootFiles(unittest.TestCase):
             self.assertIn("missing required README.md index", violations[0])
 
     def test_forbidden_subdirectories_fail(self):
-        for bad in ("canonical", "plans", "playbooks", "adr", "scratch"):
+        for bad in ("canonical", "plans", "playbooks", "adr", "scratch", "historical", "corpus", "research"):
             with self.subTest(bad=bad), tempfile.TemporaryDirectory() as d:
                 root = Path(d)
                 (root / "docs" / bad).mkdir(parents=True)

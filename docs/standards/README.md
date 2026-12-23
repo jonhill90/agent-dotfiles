@@ -9,7 +9,7 @@ a standard here states *the rule in force now* using BCP 14 key words
 
 | ID | Title | Status | Scope | Check |
 |---|---|---|---|---|
-| [STD-0001](0001-repository-policy-and-layout.md) | Repository policy, layout, and contribution workflow | active | All tracked files, `docs/` taxonomy, skill rostering, agent definitions, PR review verdicts, and verification commands | `scripts/validate_repository.py`, `scripts/docs_lint.py`, `scripts/pr_verdict.py`, `tests/` |
+| [STD-0001](0001-repository-policy-and-layout.md) | Repository policy, layout, and contribution workflow | active | All tracked files, `docs/` taxonomy, skill rostering, agent definitions, PR review discipline, and verification commands | `scripts/validate_repository.py`, `scripts/docs_lint.py`, `tests/` |
 | [STD-0002](0002-free-and-open-source-and-public-hygiene.md) | Free and open-source components, public hygiene, and honest figures | active | Runtime dependencies, exit paths, public-repo privacy guard, credential boundaries, and measured vs inferred figures | `scripts/validate_repository.py` (`validate_privacy`, `validate_skill_source_pins`), code review |
 
 ## Status Words

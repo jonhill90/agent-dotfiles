@@ -42,9 +42,8 @@ python3 -m unittest discover -s tests -v
 
 - **Branch & PR discipline:** Work in a separate branch or worktree with a type
   prefix (`docs/`, `feat/`, `fix/`, `chore/`, `refactor/`). Never commit
-  directly to `main`. Before merging a PR you did not author, verify
-  `python3 scripts/pr_verdict.py --repo jonhill90/agent-dotfiles --number <N>`
-  exits `0` (see [STD-0001](docs/standards/0001-repository-policy-and-layout.md)).
+  directly to `main`. Verify CI is green and an independent review approves
+  before squash-merging (see [STD-0001](docs/standards/0001-repository-policy-and-layout.md)).
 - **Public repository hygiene:** Never commit private hostnames, private IP
   addresses, personal filesystem paths, credentials, tokens, or employer
   material (see [STD-0002](docs/standards/0002-free-and-open-source-and-public-hygiene.md)).

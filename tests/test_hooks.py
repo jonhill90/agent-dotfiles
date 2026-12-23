@@ -63,7 +63,7 @@ class TmuxDestructiveVerbGuardTests(unittest.TestCase):
     def test_bare_kill_server_is_blocked(self) -> None:
         result = run_hook(self.SCRIPT, "tmux kill-server")
         self.assertEqual(result.returncode, 2)
-        self.assertIn("agent-supervisor#247", result.stderr)
+        self.assertIn("tmux-destructive-verb-guard", result.stderr)
 
     def test_bare_kill_session_is_blocked(self) -> None:
         result = run_hook(self.SCRIPT, "tmux kill-session -t foo")
@@ -154,59 +154,6 @@ class TmuxDestructiveVerbGuardTests(unittest.TestCase):
         result = run_hook(
             self.SCRIPT,
             'gh issue close 99 -c "the review found a tmux kill-server example"',
-        )
-        self.assertEqual(result.returncode, 0)
-
-
-class TmuxProtectedTargetGuardTests(unittest.TestCase):
-    SCRIPT = "tmux-protected-target-guard.sh"
-
-    def test_targeting_the_supervisor_window_is_blocked(self) -> None:
-        result = run_hook(self.SCRIPT, "tmux send-keys -t agent-supervisor:1 'hi' Enter")
-        self.assertEqual(result.returncode, 2)
-
-    def test_targeting_the_hill90_session_is_blocked(self) -> None:
-        result = run_hook(self.SCRIPT, "tmux new-window -d -t =Hill90 -n qa-x")
-        self.assertEqual(result.returncode, 2)
-
-    def test_writing_the_real_tmux_conf_is_blocked(self) -> None:
-        result = run_hook(self.SCRIPT, "echo 'set -g mouse on' >> ~/.tmux.conf")
-        self.assertEqual(result.returncode, 2)
-
-    def test_reading_the_real_tmux_conf_is_allowed(self) -> None:
-        # The danger is mutation, not inspection.
-        result = run_hook(self.SCRIPT, "cat ~/.tmux.conf")
-        self.assertEqual(result.returncode, 0)
-
-    def test_targeting_a_lane_window_is_allowed(self) -> None:
-        result = run_hook(self.SCRIPT, "tmux send-keys -t lane-42:1 'hi' Enter")
-        self.assertEqual(result.returncode, 0)
-
-    def test_quoted_prefix_does_not_hide_protected_target(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            'echo "note"; tmux send-keys -t agent-supervisor:1 hi',
-        )
-        self.assertEqual(result.returncode, 2)
-
-    def test_tmux_conf_in_quoted_issue_body_is_allowed(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            'gh issue comment 99 --body "proof: echo x >> ~/.tmux.conf"',
-        )
-        self.assertEqual(result.returncode, 0)
-
-    def test_variable_expanded_protected_target_is_blocked(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            'target=Hill90; tmux kill-session -t "$target"',
-        )
-        self.assertEqual(result.returncode, 2)
-
-    def test_evidence_naming_a_protected_target_is_allowed(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            "cat <<'EOF'\ntmux list-panes -t Hill90\nEOF\ngh issue create --body-file evidence.md",
         )
         self.assertEqual(result.returncode, 0)
 
@@ -553,158 +500,6 @@ class GhBodyGuardTests(unittest.TestCase):
                 self.assertEqual(run_hook(self.SCRIPT, command).returncode, 2)
 
 
-class LaneSelfCloseGuardTests(unittest.TestCase):
-    SCRIPT = "lane-self-close-guard.sh"
-
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.repo = Path(self._tmp.name)
-        subprocess.run(["git", "init", "-q", "-b", "main", str(self.repo)], check=True)
-        subprocess.run(
-            ["git", "-C", str(self.repo), "-c", "user.email=t@t", "-c", "user.name=t",
-             "commit", "-q", "--allow-empty", "-m", "init"],
-            check=True,
-        )
-        subprocess.run(
-            ["git", "-C", str(self.repo), "checkout", "-q", "-b", "lane/276-rules-to-hooks"],
-            check=True,
-        )
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
-    def test_closing_the_dispatching_issue_is_blocked(self) -> None:
-        result = run_hook(self.SCRIPT, "gh issue close 276", cwd=str(self.repo))
-        self.assertEqual(result.returncode, 2)
-
-    def test_closing_the_dispatching_issue_via_rest_is_blocked(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            "gh api repos/o/r/issues/276 -X PATCH -f state=closed",
-            cwd=str(self.repo),
-        )
-        self.assertEqual(result.returncode, 2)
-
-    def test_closing_an_unrelated_issue_is_allowed(self) -> None:
-        result = run_hook(self.SCRIPT, "gh issue close 99", cwd=str(self.repo))
-        self.assertEqual(result.returncode, 0)
-
-    def test_branch_with_no_issue_number_is_out_of_scope(self) -> None:
-        subprocess.run(
-            ["git", "-C", str(self.repo), "checkout", "-q", "-b", "chore/cleanup"],
-            check=True,
-        )
-        result = run_hook(self.SCRIPT, "gh issue close 276", cwd=str(self.repo))
-        self.assertEqual(result.returncode, 0)
-
-    def test_quoted_prefix_does_not_hide_self_close(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            'echo "note"; gh issue close 276',
-            cwd=str(self.repo),
-        )
-        self.assertEqual(result.returncode, 2)
-
-    def test_evidence_quoting_an_issue_close_is_allowed(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            'printf "%s" "echo evidence; gh issue close 276"',
-            cwd=str(self.repo),
-        )
-        self.assertEqual(result.returncode, 0)
-
-
-class LedgerWriteGuardTests(unittest.TestCase):
-    SCRIPT = "ledger-write-guard.sh"
-    LIVE_LEDGER = "~/.local/state/agent-dotfiles-supervisor/ledger.sqlite3"
-
-    def test_ad_hoc_write_to_the_live_ledger_is_blocked(self) -> None:
-        result = run_hook(
-            self.SCRIPT, f'sqlite3 {self.LIVE_LEDGER} "insert into tasks values (1)"'
-        )
-        self.assertEqual(result.returncode, 2)
-
-    def test_readonly_open_of_the_live_ledger_is_allowed(self) -> None:
-        result = run_hook(
-            self.SCRIPT, f'sqlite3 -readonly {self.LIVE_LEDGER} "select * from tasks"'
-        )
-        self.assertEqual(result.returncode, 0)
-
-    def test_a_test_fixture_ledger_copy_is_allowed(self) -> None:
-        result = run_hook(
-            self.SCRIPT, 'sqlite3 /tmp/test-fixture/ledger.sqlite3 "insert into tasks values (1)"'
-        )
-        self.assertEqual(result.returncode, 0)
-
-    def test_writing_through_cli_py_is_allowed(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            f'python3 scripts/supervisor/cli.py claim --lane t:1 --ledger {self.LIVE_LEDGER}',
-        )
-        self.assertEqual(result.returncode, 0)
-
-    def test_quoted_prefix_does_not_hide_live_ledger_write(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            f'echo "note"; sqlite3 {self.LIVE_LEDGER} "insert into tasks values (1)"',
-        )
-        self.assertEqual(result.returncode, 2)
-
-    def test_variable_expanded_live_ledger_write_is_blocked(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            f'db="{self.LIVE_LEDGER}"; sqlite3 "$db" "DELETE FROM tasks"',
-        )
-        self.assertEqual(result.returncode, 2)
-
-    def test_evidence_quoting_a_live_ledger_path_is_allowed(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            f'gh issue comment 99 --body "sqlite3 {self.LIVE_LEDGER}"',
-        )
-        self.assertEqual(result.returncode, 0)
-
-    # LIVE_CORPUS coverage (agent-estate#P6): a second, separate durable
-    # record this same guard protects. Corpus protection had already
-    # silently lapsed in this file's own #277 rewrite (never carried over
-    # from the earlier, never-merged a3f6e09 revision) -- these are the
-    # first tests to exist for it at all, covering both the real filename
-    # and the compat symlink #P6 renamed the old one into.
-    LIVE_CORPUS_REAL = "~/corpus/corpus.sqlite3"
-    LIVE_CORPUS_SYMLINK = "~/corpus/ledger.sqlite3"
-
-    def test_ad_hoc_write_to_the_live_corpus_real_name_is_blocked(self) -> None:
-        result = run_hook(
-            self.SCRIPT, f'sqlite3 {self.LIVE_CORPUS_REAL} "insert into items values (1)"'
-        )
-        self.assertEqual(result.returncode, 2)
-
-    def test_ad_hoc_write_to_the_live_corpus_symlink_name_is_blocked(self) -> None:
-        result = run_hook(
-            self.SCRIPT, f'sqlite3 {self.LIVE_CORPUS_SYMLINK} "insert into items values (1)"'
-        )
-        self.assertEqual(result.returncode, 2)
-
-    def test_readonly_open_of_the_live_corpus_is_allowed(self) -> None:
-        result = run_hook(
-            self.SCRIPT, f'sqlite3 -readonly {self.LIVE_CORPUS_REAL} "select * from items"'
-        )
-        self.assertEqual(result.returncode, 0)
-
-    def test_mode_ro_uri_open_of_the_live_corpus_is_allowed(self) -> None:
-        result = run_hook(
-            self.SCRIPT,
-            f'sqlite3 "file:{self.LIVE_CORPUS_REAL}?mode=ro&immutable=1" "select * from items"',
-        )
-        self.assertEqual(result.returncode, 0)
-
-    def test_a_test_fixture_corpus_copy_is_allowed(self) -> None:
-        result = run_hook(
-            self.SCRIPT, 'sqlite3 /tmp/test-fixture/corpus.sqlite3 "insert into items values (1)"'
-        )
-        self.assertEqual(result.returncode, 0)
-
-
 class ExecutableResolutionTests(unittest.TestCase):
     """agent-dotfiles#360: executable() compared the program token literally
     and unwrapped only env/command/exec/nohup bare, so `/usr/bin/git commit`
@@ -930,10 +725,18 @@ class KeychainWriteGuardTests(unittest.TestCase):
     def test_guard_is_declared_in_the_claude_settings_fragment(self) -> None:
         settings = json.loads(CLAUDE_SETTINGS_FRAGMENT.read_text())
         hooks = settings["hooks"]["PreToolUse"][0]["hooks"]
-        self.assertIn(
-            {"type": "command", "command": "hooks/keychain-write-guard.sh"},
-            hooks,
-        )
+        expected = [
+            "hooks/tmux-destructive-verb-guard.sh",
+            "hooks/main-branch-guard.sh",
+            "hooks/gh-body-guard.sh",
+            "hooks/keychain-write-guard.sh",
+        ]
+        commands = [entry["command"] for entry in hooks]
+        for command in expected:
+            self.assertIn(command, commands)
+        for command in commands:
+            script_path = Path(__file__).resolve().parents[1] / command
+            self.assertTrue(script_path.is_file(), f"declared hook missing: {command}")
 
     def test_real_probe_shape_is_blocked(self) -> None:
         result = run_hook(

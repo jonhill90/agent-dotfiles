@@ -1,31 +1,28 @@
 ---
-description: 'Guidelines for writing and editing agent definition files'
+description: 'Guidelines for writing and editing reusable agent definitions'
 applyTo: 'agents/**/*.md'
 ---
 
 # Agent Authoring Rules
 
-When writing or editing subagent markdown files:
+When writing or editing reusable agent markdown files under `agents/`:
 
 ## Structure
-- YAML frontmatter for configuration
-- Markdown body is the system prompt
+
+- Keep YAML frontmatter minimal and portable across coding-agent harnesses.
+- Put the agent's behavioral instructions and output contract in the Markdown body.
 
 ## Required Frontmatter
-- `name`: Unique identifier (lowercase, hyphens)
-- `description`: When the agent should be delegated to
+
+- `name`: Unique lowercase kebab-case identifier matching the filename stem.
+- `description`: Clear trigger statement explaining when to delegate to this agent.
 
 ## Optional Frontmatter
-- `tools`: Allowlist of tools as a **YAML array** (inherits all if omitted)
-- `disallowedTools`: Denylist as a **YAML array**
-- `model`: `sonnet`, `opus`, `haiku`, or `inherit`
-- `permissionMode`: Permission handling
-- `skills`: Skills to preload into context
-- `hooks`: Lifecycle hooks
 
-## Tools Syntax
-
-The `tools` and `disallowedTools` fields **must be YAML arrays**, not comma-separated strings.
+- `tools`: Allowlist of tools as a **YAML array** (never a comma-separated string).
+- `disallowedTools`: Denylist of tools as a **YAML array**.
+- `model`: Prefer `inherit` so the calling harness controls model routing.
+- `skills`: Optional YAML array of skill names to preload.
 
 ```yaml
 # Correct
@@ -34,17 +31,12 @@ tools:
   - Grep
   - Glob
 
-# Wrong — will error: "The 'tools' attribute must be an array"
+# Wrong
 tools: Read, Grep, Glob
 ```
 
-## System Prompt Guidelines
-- Be clear about agent's role and purpose
-- Include step-by-step workflow when applicable
-- Specify output format expectations
-- Keep focused on one specific task
+## Prompt & Scope Discipline
 
-## Tool Restrictions
-- Grant only necessary permissions
-- Use `disallowedTools` for read-only agents
-- Common read-only set: `[Read, Grep, Glob, Bash]`
+- Define one clear role, a concrete step-by-step workflow, and a concise output format.
+- Grant least-privilege tools; keep read-only specialists read-only.
+- Never embed private hostnames, personal paths, secrets, or single-vendor assumptions (`STD-0002`).

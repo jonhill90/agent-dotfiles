@@ -46,15 +46,12 @@ $AGENT_MEMORY_VAULT/
 - Frontmatter requires `type: user|feedback|project|reference`; title,
   description, UTC `created`/`updated`, source, and tags are recommended.
 - Consumption is permissive. Malformed or stale notes are lint findings, not
-  reasons to make the rest of the vault unreadable — `scripts/memory_lint.py`
-  is that linter: read-only, no model call, detect-and-report only (#280).
+  reasons to make the rest of the vault unreadable (read-only validation belongs
+  in the vault's own tooling under `99 - Meta/`).
 
 The format follows the progressive-disclosure operating model of Karpathy's
-LLM wiki and the permissive bundle conventions of Google OKF. The vault's
-bundle-root `index.md` declares `okf_version: "0.1"` today; `docs/okf-adoption-280.md`
-carries the OKF v0.2 gap report, the additive migration design (no vault
-writes in that pass), and `scripts/memory_lint.py`, the read-only linter
-built for it (#280). `docs/memory-per-agent-map-contract.md` generalizes
+LLM wiki and the permissive bundle conventions of Google OKF.
+`docs/reference/memory-per-agent-map-contract.md` generalizes
 `index.md`'s own map-before-search shape into a backend-agnostic
 requirement for per-agent knowledge (#281's four-store boundary) — it
 picks no backend and touches nothing here. Personal note-taxonomy systems are intentionally

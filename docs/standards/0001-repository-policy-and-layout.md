@@ -5,7 +5,7 @@ status: active
 scope: all tracked files, docs/ taxonomy, skill rostering, agent definitions, hooks, PR review verdicts, and required verification in jonhill90/agent-dotfiles
 why: aligns agent-dotfiles with Central Hub's D-0012 kind-based docs layout while consolidating every standing repository policy invariant from docs/canonical/repository-policy.md
 follows: ["RFC 2119", "RFC 8174", "Central Hub D-0012"]
-check: "scripts/validate_repository.py, scripts/docs_lint.py, scripts/pr_verdict.py, and python3 -m unittest discover -s tests"
+check: "scripts/validate_repository.py, scripts/docs_lint.py, and python3 -m unittest discover -s tests"
 ---
 
 # STD-0001: Repository policy, layout, and contribution workflow
@@ -43,9 +43,8 @@ they appear in all capitals.
 6. **Eval repository boundary.** Behavioral scenarios, counter-scenarios,
    harness runners, results and transcripts, scoring and arming tools, and eval
    methodology belong to the private `jonhill90/agent-evals` repository (#10).
-   This repository retains only the narrow release/compatibility checks it needs
-   for its own deployed static-context budget: `scripts/measure_e15.py`,
-   `scripts/measure_context.py`, and their tests.
+   Static-context token caps for repo-owned instructions and overlays are
+   enforced directly in `scripts/validate_repository.py`.
 7. **Provenance ledger stays canonical here.**
    `docs/reference/provenance-manifest.md` remains in this repository because
    `validate_roster_credit` in `scripts/validate_repository.py` is its live
@@ -77,15 +76,13 @@ docs/
   standards/              # living rules in force now (STD-NNNN)
   reference/              # living system, schema, profile, and design reference
   runbooks/               # living step-by-step operational procedures
-  historical/             # frozen historical studies and pre-split notes
-  corpus/                 # frozen corpus triage snapshots
-  research/               # frozen council transcript archives
 ```
 
 - Directly under `docs/`, ONLY `README.md`, `PRD.md`, and `SPEC.md` are
   permitted.
 - `docs/` MUST NOT contain `plans/`, `playbooks/`, `how-to/`, `tutorials/`,
-  `evidence/`, `adr/`, or `canonical/` subdirectories.
+  `evidence/`, `adr/`, `canonical/`, `historical/`, `corpus/`, or `research/`
+  subdirectories (superseded studies live in git history, not live trees).
 - `docs/` MUST NOT contain `.json` or `.jsonl` state files.
 - Every `.github/instructions/*.instructions.md` glob MUST match at least one
   tracked file (`tests/test_instruction_globs.py`, #28).
@@ -124,26 +121,9 @@ docs/
 2. **Branching:** Use a separate branch or worktree with a type prefix
    (`docs/`, `feat/`, `fix/`, `chore/`, `refactor/`). Never commit directly to
    `main`. Close tracked issues with `Fixes #N` in the PR body.
-3. **Merging PRs you did not author:** When multiple agent lanes share one
-   GitHub login, `gh pr review --approve` is refused as self-review. Record
-   cross-lane review via a plain PR comment carrying:
-
-   ```text
-   Verdict: APPROVE            (or REQUEST CHANGES, with specifics)
-   Review-Lane: <reviewing lane's own name>
-   Reviewed-SHA: <the exact head commit SHA reviewed>
-   ```
-
-   with `Author-Lane: <authoring lane's own name>` in the PR body, and run:
-
-   ```bash
-   python3 scripts/pr_verdict.py --repo jonhill90/agent-dotfiles --number <N>
-   ```
-
-   Merge ONLY on exit code `0` (`approved`). Every non-zero exit (`1` rejected,
-   `2` no verdict, `3` same lane / stale SHA / missing trailer) blocks merge.
-   This check is run directly at merge time and is intentionally not wired into
-   `.github/workflows/validate.yml` (which validates PR content and never merges).
+3. **Independent review before merge:** Every PR MUST pass CI
+   (`.github/workflows/validate.yml`) and an independent read-only review
+   before squash-merging. Never bypass CI or merge unverified changes.
 
 ### 5. Operational guardrails
 

@@ -93,7 +93,7 @@ Full manifest, profile, and preservation details: [docs/reference/sync-and-profi
 | `hooks/` | Harness-agnostic guard scripts and git `commit-msg` hook ([hooks/README.md](hooks/README.md)) |
 | `settings/` | Merge-patch config fragments, public MCP servers, and `default-skills.txt` roster ([settings/README.md](settings/README.md)) |
 | `agents/` | Reusable agent definitions (`code-reviewer.md`, `researcher.md`) |
-| `scripts/` | Pure-stdlib sync engine (`sync.py`), repository validator, and docs/memory linters |
+| `scripts/` | Pure-stdlib sync engine (`sync.py`), repository validator, and docs linter |
 | `tests/` | Offline `unittest` suite for `scripts/` and `hooks/` |
 | `docs/` | Kind-organized documentation ([docs/README.md](docs/README.md)) |
 

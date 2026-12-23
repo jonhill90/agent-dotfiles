@@ -254,10 +254,9 @@ def validate_skill(skill_dir: Path) -> list[Finding]:
 def discover_skill_dirs(root: Path, target: Path | None) -> list[Path]:
     if target is None:
         skills_root = root / "skills"
-        # #9: this repository no longer vendors skills — they are pinned
-        # apm.yml dependencies on jonhill90/skills and jonhill90/skills-private
-        # instead, each with its own validator and CI. No local skills/ is
-        # the expected steady state, not an error.
+        # #9 / D-0001: this repository no longer vendors skills — they are
+        # SHA-pinned in sources.json (jonhill90/skills) and deployed by
+        # scripts/sync.py. No local skills/ is the expected steady state.
         if not skills_root.is_dir():
             return []
         return sorted(path for path in skills_root.iterdir() if path.is_dir())
@@ -360,10 +359,8 @@ def description_tokens_by_harness(
         names_by_harness = {
             harness: load_default_skills(root, harness) for harness in HARNESSES
         }
-    # The live instrument for the deployed tree is scripts/measure_e15.py,
-    # which reads the *deployed* ~/.claude/skills tree and is the authority
-    # for the §6 budget; this function only ever reads a local skills/,
-    # which #9 removed from this repo as the normal, expected state.
+    # This function only reads a local skills/ tree, which #9 moved out of
+    # this repo into SHA-pinned sources declared in sources.json.
     if not (root / "skills").is_dir():
         return {harness: None for harness in HARNESSES}, []
     totals: dict[str, float | None] = {}
@@ -436,12 +433,9 @@ def validate_roster_resolves(root: Path) -> list[Finding]:
     roster line validated clean — and the wrapper would then derive disable
     entries for a skill that is not there. Same silent shape as #93.
 
-    #9: this repo no longer vendors skills/, so a roster name resolves via
-    the pinned apm.yml dependencies (jonhill90/skills,
-    jonhill90/skills-private) instead — each has its own validator and CI,
-    and `apm lock`/`apm install` is the mechanical proof of resolution, not
-    a local file check. Skip silently rather than flag every roster line
-    as unresolvable.
+    #9 / D-0001: this repo no longer vendors skills/, so roster names
+    resolve from the SHA-pinned git repositories declared in sources.json
+    during `scripts/sync.py apply`. Skip locally when no skills/ tree exists.
     """
     roster = root / "settings" / "default-skills.txt"
     if not roster.is_file() or not (root / "skills").is_dir():
@@ -500,14 +494,9 @@ def validate_skill_roster_delta(root: Path) -> list[Finding]:
     on no harness and nothing said so. This repo does not vendor `skills/`
     (#9), so there is nothing to diff against in the normal case. That is
     not the same situation as `validate_roster_resolves`'s silent skip:
-    that check has a real substitute instrument (`apm lock`/`apm install`
-    fails loudly on an unresolvable name), but nothing else in this repo
-    or in CI catches an upstream skill that was authored and never
-    rostered or benched here. A budget component with a cap that silently
-    reports nothing when it cannot measure is the exact failure
-    agent-dotfiles#5 found — say so instead, the same way the
-    description-token cap warns a few functions above when it has no
-    local `skills/` to measure.
+    #9 / D-0001: this repo does not vendor skills/, so there is nothing to
+    diff against in the normal case. Emit an explicit warning rather than a
+    silent pass when local skills/ is absent (agent-dotfiles#5, #181).
     """
     roster = root / "settings" / "default-skills.txt"
     if not roster.is_file():
@@ -695,7 +684,7 @@ def validate_privacy(root: Path) -> list[Finding]:
         if line.strip() and not line.startswith("#")
     ]
     findings: list[Finding] = []
-    skip_parts = {".git", "apm_modules", "node_modules"}
+    skip_parts = {".git", "node_modules"}
     for md in sorted(root.rglob("*.md")):
         if skip_parts & set(md.parts) or not md.is_file():
             continue
@@ -939,9 +928,9 @@ def validate_static_context(root: Path) -> list[Finding]:
                 "warning",
                 root / "skills",
                 "description-token cap cannot be measured: no local skills/ "
-                "(#9 moved skill content to jonhill90/skills and "
-                "jonhill90/skills-private); the live instrument for the "
-                "deployed tree is scripts/measure_e15.py",
+                "(#9 moved skill content to upstream sources declared in "
+                "sources.json); inspect deployed ~/.agents/skills/ or harness "
+                "context output directly",
             )
         )
     for harness, tokens in sorted(by_harness.items()):
