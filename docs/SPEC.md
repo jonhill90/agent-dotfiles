@@ -334,7 +334,7 @@ tmux/ACP adapters this section describes moved to `jonhill90/agent-supervisor`
 stays canonical, but "the core" is now that repository's code, not this one's.
 The core/adapter split described in §15.1 is unchanged by the move; only the
 core's location changed, and where this spec itself should live is the same
-open question noted in §14 (`docs/supervisor-extraction-plan-179.md` §11).
+open question noted in §14 (documented in #179's extraction plan in git history).
 
 ### 15.1 What the core owns vs. what an adapter owns
 
