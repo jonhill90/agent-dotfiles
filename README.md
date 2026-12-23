@@ -71,7 +71,7 @@ python3 scripts/sync.py doctor
 | **Codex** | First-class | `~/.codex/skills/` (symlinked) | `~/.codex/AGENTS.md` |
 | **Hermes** | First-class | `~/.hermes/skills/` (symlinked) | `~/.hermes/AGENTS.md` |
 | **GitHub Copilot** | Optional (when `~/.copilot` exists) | Reads `~/.agents/skills/` | `~/.copilot/AGENTS.md`, `~/.copilot/copilot-instructions.md` |
-| **Pi** | Optional (when `~/.pi` exists) | Reads `~/.agents/skills/` | `~/.pi/agent/AGENTS.md` |
+| **Pi** | Optional (when `~/.pi/agent` exists or `pi` is on `PATH`) | Reads `~/.agents/skills/` | `~/.pi/agent/AGENTS.md` |
 | **OpenCode / Oh My Pi (`omp`)** | Interop via `~/.agents/skills/` | Reads `~/.agents/skills/` | Not written by `sync.py` (hand-authored files untouched) |
 
 Full manifest, profile, and preservation details: [docs/reference/sync-and-profiles.md](docs/reference/sync-and-profiles.md).
@@ -80,9 +80,9 @@ Full manifest, profile, and preservation details: [docs/reference/sync-and-profi
 
 `scripts/sync.py` is strictly ownership-scoped (tracked in `~/.agent-dotfiles/state.json`):
 
-- **Foreign skills** installed by other tools are never overwritten, deleted, or flagged as errors by `apply`, `doctor`, or `remove`.
+- **Foreign skills** (unmanaged directories or symlinks pointing outside `~/.agents/skills/<name>`) are never overwritten, deleted, or flagged as errors by `apply`, `doctor`, or `remove`.
 - **Hand-authored root files** lacking `SYNC_MARKER` are preserved untouched (`[skip]`).
-- **Foreign settings keys, disabled-skill entries, and Claude `PreToolUse` hooks** survive every `apply` and `remove`.
+- **Foreign settings keys, disabled-skill entries, and Claude `PreToolUse` hooks** are preserved during `apply` (on `remove`, managed top-level keys restore to their pre-install snapshot while unmanaged top-level keys remain untouched).
 
 ## Repository Layout
 

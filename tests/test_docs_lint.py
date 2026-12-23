@@ -263,6 +263,16 @@ class StructuredDocs(unittest.TestCase):
             self.assertIn("must match filename", joined)
             self.assertIn("Exit path", joined)
 
+    def test_decision_h2_exit_path_instead_of_h3_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "decisions").mkdir(parents=True)
+            bad = VALID_DECISION.replace("### Exit path", "## Exit path")
+            (root / "docs" / "decisions" / "0001-sample.md").write_text(bad)
+            violations = m.check_structured_docs(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("### Exit path", violations[0])
+
     def test_standard_missing_verification_fails(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -281,7 +291,35 @@ class StructuredDocs(unittest.TestCase):
             (root / "docs" / "runbooks" / "verify-sample.md").write_text(bad)
             violations = m.check_structured_docs(root)
             self.assertEqual(len(violations), 1)
+            self.assertIn("step 1", violations[0])
             self.assertIn("why:", violations[0])
+
+    def test_runbook_empty_steps_section_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "runbooks").mkdir(parents=True)
+            bad = VALID_RUNBOOK.replace(
+                "1. Run check.\n   why: confirms behavior.\n   expect: exit 0.",
+                "",
+            )
+            (root / "docs" / "runbooks" / "verify-sample.md").write_text(bad)
+            violations = m.check_structured_docs(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("at least one numbered step", violations[0])
+
+    def test_runbook_second_step_missing_expect_fails(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "docs" / "runbooks").mkdir(parents=True)
+            bad = VALID_RUNBOOK.replace(
+                "   expect: exit 0.",
+                "   expect: exit 0.\n\n2. Second step.\n   why: does more.",
+            )
+            (root / "docs" / "runbooks" / "verify-sample.md").write_text(bad)
+            violations = m.check_structured_docs(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("step 2", violations[0])
+            self.assertIn("expect:", violations[0])
 
 
 class Run(unittest.TestCase):

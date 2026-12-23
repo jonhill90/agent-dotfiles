@@ -93,9 +93,19 @@ docs/
    2. Bumping the source `ref` in `sources.json` to the new immutable 40-char
       commit SHA.
    3. Running the full verification gate below.
-3. **Agent definitions** live in `agents/<kebab-case>.md`, keep harness-specific
+3. **Harness-specific extensions** MUST carry an explicit compatibility note
+   and MUST NOT replace the portable workflow.
+4. **Agent definitions** live in `agents/<kebab-case>.md`, keep harness-specific
    schemas in adapter directories, and validate tool lists as YAML arrays where
    required.
+5. **Development workflow:**
+   1. Orient in the repository and inspect current changes.
+   2. Define observable success criteria.
+   3. Use red-green-refactor for behavioral code.
+   4. Make the smallest coherent change.
+   5. Run repository validation, relevant script tests, and language-specific
+      tests when changing bundled scripts or tools.
+   6. Review the diff for generated files, broken links, and source duplication.
 
 ### 4. Branching, work tracking, and PR review discipline
 
@@ -144,6 +154,13 @@ docs/
 3. **Distribution.** Use `npx skills` for project-local single-skill installs
    and `scripts/sync.py apply` for user-scope multi-harness deployment. Generated
    outputs MUST identify their canonical source via `SYNC_MARKER`.
+4. **Authoring and hygiene guardrails.**
+   - **Do:** use current primary documentation for changing formats and tools;
+     install skills selectively; preserve progressive disclosure; keep generic
+     improvements upstream here; document compatibility assumptions.
+   - **Do not:** add duplicate skill identities; load every skill into every
+     workflow by default; encode one harness as the portable source model; or
+     claim validation without running the required verification commands.
 
 ## Verification
 

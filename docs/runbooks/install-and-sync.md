@@ -71,10 +71,14 @@ Stop if `git status` shows unintended local edits to `sources.json`,
   Remove that single cache directory and re-run `apply`.
 - **Missing MCP env var warning in `doctor`:** Set `CONTEXT7_API_KEY` in
   untracked `~/.zshrc.local` if you use Context7; warnings do not abort install.
-- **Full rollback of managed files:** Run `python3 -I scripts/sync.py remove --dry-run`
-  to inspect reversal, then `python3 -I scripts/sync.py remove` to unlink only
-  state-tracked files while preserving all foreign skills and hand-authored
-  configs.
+- **Rollback of `sync.py`-managed surfaces:** Run
+  `python3 -I scripts/sync.py remove --dry-run` to inspect reversal, then
+  `python3 -I scripts/sync.py remove` to unlink state-tracked skills, symlinks,
+  marker-owned root files, MCP blocks, and managed settings snapshots (note:
+  managed top-level settings keys restore to their pre-install snapshots;
+  `remove` leaves `~/.git-hooks/commit-msg`, global `core.hooksPath`, and the
+  `# >>> agent-dotfiles >>>` block in `~/.zshrc` in place — revert those
+  manually if you are uninstalling completely).
 
 ## Afterwards
 

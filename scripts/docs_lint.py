@@ -275,7 +275,7 @@ def _check_decision_file(path: Path, repo: Path) -> list[str]:
     for heading in DECISION_REQUIRED_HEADINGS:
         if heading not in headings:
             violations.append(f"{rel}: missing required section '{heading}'")
-    if "### Exit path" not in headings and "## Exit path" not in headings:
+    if "### Exit path" not in headings:
         violations.append(f"{rel}: missing required section '### Exit path'")
 
     return violations
@@ -356,11 +356,28 @@ def _check_runbook_file(path: Path, repo: Path) -> list[str]:
             violations.append(f"{rel}: missing required section '{heading}'")
 
     steps_body = _section_text(body, "## Steps")
-    if steps_body:
-        if "why:" not in steps_body:
-            violations.append(f"{rel}: '## Steps' must include 'why:' lines")
-        if "expect:" not in steps_body:
-            violations.append(f"{rel}: '## Steps' must include 'expect:' lines")
+    if "## Steps" in headings:
+        steps_no_fences = re.sub(r"```.*?```", "", steps_body, flags=re.DOTALL)
+        numbered_steps = re.split(r"(?m)^(\d+)\.\s+", steps_no_fences)
+        # re.split with a capturing group yields [preamble, num1, text1, num2, text2, ...]
+        step_pairs = [
+            (numbered_steps[i], numbered_steps[i + 1])
+            for i in range(1, len(numbered_steps) - 1, 2)
+        ]
+        if not step_pairs:
+            violations.append(
+                f"{rel}: '## Steps' must contain at least one numbered step"
+            )
+        else:
+            for step_num, step_text in step_pairs:
+                if not re.search(r"(?m)^\s*why:\s*\S", step_text):
+                    violations.append(
+                        f"{rel}: step {step_num} in '## Steps' is missing a 'why:' line"
+                    )
+                if not re.search(r"(?m)^\s*expect:\s*\S", step_text):
+                    violations.append(
+                        f"{rel}: step {step_num} in '## Steps' is missing an 'expect:' line"
+                    )
 
     return violations
 
