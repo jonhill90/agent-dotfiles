@@ -22,7 +22,7 @@ import sync  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sync_helpers import APM_MARKER, SyncTestCase, make_repo  # noqa: E402
+from sync_helpers import SyncTestCase  # noqa: E402
 
 
 class SettingsMergeTests(SyncTestCase):
@@ -50,7 +50,7 @@ class SettingsMergeTests(SyncTestCase):
         live = self.home / ".copilot" / "settings.json"
         live.parent.mkdir(parents=True)
         live.write_text(json.dumps({"model": "auto", "theme": "auto"}))
-        self.syncer.apply(no_apm=True)
+        self.syncer.apply(skip_fetch=True)
         merged = json.loads(live.read_text())
         self.assertEqual(merged["model"], "claude-sonnet-5")
         self.assertEqual(merged["theme"], "auto")

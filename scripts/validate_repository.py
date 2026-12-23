@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shlex
@@ -13,11 +14,10 @@ from pathlib import Path
 from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-# One parser for the roster format, shared with the sync wrapper so the
+# One parser for the roster format, shared with the sync engine so the
 # two cannot drift on what a section means (SPEC §4.1).
 from sync import (  # noqa: E402
     NEUTRAL_HARNESSES,
-    apm_dependency_block,
     benched_skills,
     load_default_skills,
     load_skill_roster,
@@ -52,7 +52,7 @@ TOTAL_STATIC_TOKEN_CAP = 8_000
 # Claude Code plus the neutral trio — every harness whose roster is
 # resolved separately (SPEC §4.1, §5).
 HARNESSES = ("claude", *NEUTRAL_HARNESSES)
-DEFAULT_APM_SKILLS = {
+DEFAULT_SKILLS = {
     "create-skill",
     "failing-test-first",
     "github-cli",
@@ -67,7 +67,7 @@ DEFAULT_APM_SKILLS = {
     "sanity-check",
     "supervised-lane-loop",
 }
-# Retired at M3: installer-owned projection (APM + scripts/sync.py)
+# Retired at M3: native sync projection (scripts/sync.py)
 # replaced the committed symlink matrix. Their presence is now an error.
 RETIRED_PROJECTIONS = (
     ".agents/skills",
@@ -393,17 +393,15 @@ def description_tokens_by_harness(
     return totals, unparseable
 
 
-def validate_apm_skill_roster(root: Path) -> list[Finding]:
+def validate_skill_roster(root: Path) -> list[Finding]:
     """Keep public skills distinct from the personal default package."""
     roster = root / "settings" / "default-skills.txt"
     if not roster.is_file():
         return [Finding("error", roster, "default skill roster missing")]
-    # Per-harness sections (SPEC §4.1): the default package is the union
-    # across every section, since APM installs the union.
     actual = set(roster_union(root))
     findings: list[Finding] = []
-    missing = sorted(DEFAULT_APM_SKILLS - actual)
-    unexpected = sorted(actual - DEFAULT_APM_SKILLS)
+    missing = sorted(DEFAULT_SKILLS - actual)
+    unexpected = sorted(actual - DEFAULT_SKILLS)
     if missing:
         findings.append(
             Finding(
@@ -583,88 +581,62 @@ SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
 def parse_skill_source_dependencies(root: Path) -> list[dict[str, object]]:
-    """Every entry under apm.yml's `dependencies.apm`, as a dict of
-    whatever `key: value` pairs it declares, plus `skills` (bool: does
-    this entry declare a `skills:` key at all — i.e. is it a skill-bundle
-    dependency, not some other kind of APM dependency).
-
-    A small line-based reader, not a general YAML parser — apm.yml's
-    `dependencies.apm` list has a flat, regular `    - key: value` shape,
-    and this module stays usable on machines without PyYAML. Full-line
-    comments (this repository documents *why* each ref is pinned directly
-    above the entry) are stripped before splitting into entries: an
-    earlier version did not strip them, which broke the entry-boundary
-    regex on the very first real comment line and silently returned zero
-    entries against the actual committed apm.yml (#9 review) — every
-    fixture that exercised this function beforehand was comment-free and
-    passed regardless, which is why `RealApmYmlShapeTests` in
-    tests/test_validate_repository.py runs this against the literal
-    committed file, not just a synthetic string.
-    """
-    apm_yml = root / "apm.yml"
-    if not apm_yml.is_file():
+    """Every entry declared under `sources.json`'s `sources` array."""
+    manifest = root / "sources.json"
+    if not manifest.is_file():
         return []
-    block = apm_dependency_block(apm_yml.read_text(encoding="utf-8"))
-    block = "\n".join(
-        line for line in block.splitlines() if not line.strip().startswith("#")
-    )
-    entries = re.split(r"(?=^    - )", block, flags=re.M)
-    deps: list[dict[str, object]] = []
-    for entry in entries:
-        if not entry.strip():
-            continue
-        # The entry's first line carries the `- ` list marker in front of
-        # its first key (`    - git: ...`), so `^\s*{key}:` below never
-        # matched it -- every dependency's `git` URL silently came back
-        # missing (#196 found this: `find_resolved_supervised_lane_loop_skill`
-        # needs `git` to identify the jonhill90/skills entry, and it never
-        # got one). Normalize the marker away before the per-key regex
-        # runs so the key sharing its line with `- ` is found the same way
-        # as every other key.
-        entry = re.sub(r"^(\s*)-\s*", r"\1  ", entry, count=1)
-        dep: dict[str, object] = {
-            "skills": bool(re.search(r"^\s*skills:", entry, re.M))
-        }
-        for key in ("git", "ref", "alias"):
-            match = re.search(rf"^\s*{key}:\s*(.+?)\s*$", entry, re.M)
-            if match:
-                dep[key] = match.group(1).strip("'\"")
-        deps.append(dep)
-    return deps
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    raw_sources = data.get("sources")
+    if not isinstance(raw_sources, list):
+        raise ValueError("sources.json 'sources' must be a JSON array")
+    return [entry for entry in raw_sources if isinstance(entry, dict)]
 
 
 def validate_skill_source_pins(root: Path) -> list[Finding]:
-    """Every skill-bundle dependency in apm.yml (one that declares
-    `skills:`) must be pinned to an immutable commit SHA, not a branch or
-    tag name (#9). A moving ref makes `apm install` non-reproducible and
-    silently changes what gets deployed between runs.
+    """Every skill source declared in `sources.json` must be pinned to an
+    immutable 40-character commit SHA, never a moving branch or tag name (#9).
     """
-    apm_yml = root / "apm.yml"
-    if not apm_yml.is_file():
-        # #29 sweep: apm.yml is the sole record of the SHA-pin requirement
-        # itself, and nothing else in this validator checks it exists — a
-        # moved/renamed/lost apm.yml must fail closed, not report clean.
+    manifest = root / "sources.json"
+    if not manifest.is_file():
         return [
             Finding(
                 "error",
-                apm_yml,
-                "apm.yml is missing; skill-bundle dependency pins (#9) "
+                manifest,
+                "sources.json is missing; skill source SHA pins (#9) "
                 "cannot be checked without it",
             )
         ]
+    try:
+        deps = parse_skill_source_dependencies(root)
+    except (OSError, ValueError) as exc:
+        return [Finding("error", manifest, f"invalid sources.json: {exc}")]
+    if not deps:
+        return [
+            Finding(
+                "error",
+                manifest,
+                "sources.json declares no skill sources",
+            )
+        ]
     findings: list[Finding] = []
-    for dep in parse_skill_source_dependencies(root):
-        if not dep.get("skills"):
-            continue  # not a skill-bundle dependency; no pin requirement
-        alias = dep.get("alias") or "(unnamed dependency)"
-        raw_ref = dep.get("ref") or ""
-        assert isinstance(raw_ref, str)
-        if not raw_ref or not SHA_RE.match(raw_ref.lower()):
+    for dep in deps:
+        name = dep.get("name") or "(unnamed source)"
+        git_url = dep.get("git")
+        if not isinstance(git_url, str) or not git_url.strip():
             findings.append(
                 Finding(
                     "error",
-                    apm_yml,
-                    f"{alias}: ref must be pinned to a 40-character commit "
+                    manifest,
+                    f"{name}: missing non-empty 'git' repository URL",
+                )
+            )
+        raw_ref = dep.get("ref") or ""
+        if not isinstance(raw_ref, str) or not SHA_RE.match(raw_ref.lower()):
+            findings.append(
+                Finding(
+                    "error",
+                    manifest,
+                    f"{name}: ref must be pinned to a 40-character commit "
                     f"SHA, not {raw_ref or '(missing)'} — a branch or tag "
                     "name is not reproducible",
                 )
@@ -1002,7 +974,7 @@ def validate(root: Path, target: Path | None = None) -> list[Finding]:
 
     if target is None:
         findings.extend(validate_projections(root))
-        findings.extend(validate_apm_skill_roster(root))
+        findings.extend(validate_skill_roster(root))
         findings.extend(validate_skill_bench(root))
         findings.extend(validate_skill_roster_delta(root))
         findings.extend(validate_roster_credit(root))

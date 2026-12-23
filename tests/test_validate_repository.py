@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import sys
 import tempfile
@@ -521,24 +522,17 @@ class StaticContextBudgetTests(unittest.TestCase):
             )
 
 
-class ApmPackageRosterTests(unittest.TestCase):
-    def test_unrecognised_skills_are_rejected_from_default_apm_package(self) -> None:
-        # The roster file and DEFAULT_APM_SKILLS are a two-place assertion;
-        # this proves they cannot drift apart silently.
-        #
-        # The canary used to be "primer", which broke the moment primer was
-        # rostered on 2026-08-10 — the test asserted a specific bench
-        # membership rather than the drift property it exists to protect.
-        # A synthetic name cannot be rostered, so it cannot rot the same way.
+class DefaultPackageRosterTests(unittest.TestCase):
+    def test_unrecognised_skills_are_rejected_from_default_package(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             settings = root / "settings"
             settings.mkdir()
             (settings / "default-skills.txt").write_text(
-                "\n".join(sorted(validator.DEFAULT_APM_SKILLS | {"not-a-real-skill"}))
+                "\n".join(sorted(validator.DEFAULT_SKILLS | {"not-a-real-skill"}))
             )
 
-            findings = validator.validate_apm_skill_roster(root)
+            findings = validator.validate_skill_roster(root)
 
         self.assertTrue(
             any(
@@ -570,11 +564,11 @@ class SectionedRosterTests(unittest.TestCase):
         return path
 
     def test_union_of_sections_satisfies_the_default_package(self) -> None:
-        skills = sorted(validator.DEFAULT_APM_SKILLS)
+        skills = sorted(validator.DEFAULT_SKILLS)
         self.write_roster(
             "\n".join(skills[:-1]) + f"\n\n[copilot]\n{skills[-1]}\n"
         )
-        findings = validator.validate_apm_skill_roster(self.root)
+        findings = validator.validate_skill_roster(self.root)
         self.assertEqual(
             [f for f in findings if f.level == "error"],
             [],
@@ -583,21 +577,21 @@ class SectionedRosterTests(unittest.TestCase):
 
     def test_section_headers_are_not_treated_as_skill_names(self) -> None:
         self.write_roster(
-            "\n".join(sorted(validator.DEFAULT_APM_SKILLS)) + "\n\n[copilot]\n"
+            "\n".join(sorted(validator.DEFAULT_SKILLS)) + "\n\n[copilot]\n"
         )
         errors = [
             f
-            for f in validator.validate_apm_skill_roster(self.root)
+            for f in validator.validate_skill_roster(self.root)
             if f.level == "error"
         ]
         self.assertEqual(errors, [], f"header parsed as a skill: {errors}")
 
     def test_flat_roster_still_validates(self) -> None:
-        self.write_roster("\n".join(sorted(validator.DEFAULT_APM_SKILLS)) + "\n")
+        self.write_roster("\n".join(sorted(validator.DEFAULT_SKILLS)) + "\n")
         self.assertEqual(
             [
                 f
-                for f in validator.validate_apm_skill_roster(self.root)
+                for f in validator.validate_skill_roster(self.root)
                 if f.level == "error"
             ],
             [],
@@ -957,164 +951,83 @@ class SightedTreePerNameResolutionTests(unittest.TestCase):
 
 
 class SkillSourcePinTests(unittest.TestCase):
-    """#9: apm.yml's remote skill-bundle dependencies must be pinned to an
-    immutable commit SHA, not a branch or tag name, so `apm install`
-    resolves reproducibly."""
+    """sources.json's remote skill sources must be pinned to an immutable
+    40-character commit SHA, never a moving branch or tag name."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
 
-    def _write_apm_yml(self, body: str) -> None:
-        (self.root / "apm.yml").write_text(body, encoding="utf-8")
+    def _write_sources(self, payload: dict) -> None:
+        (self.root / "sources.json").write_text(
+            json.dumps(payload, indent=2) + "\n", encoding="utf-8"
+        )
 
     def test_sha_pinned_dependency_is_silent(self) -> None:
-        self._write_apm_yml(
-            "name: agent-dotfiles\n"
-            "version: 0.1.0\n"
-            "dependencies:\n"
-            "  apm:\n"
-            "    - git: https://github.com/jonhill90/skills.git\n"
-            "      ref: 069e2c475e875be1c23a31e7f5da08ffd58d655a\n"
-            "      skills: [\"*\"]\n"
-            "      alias: skills-public\n"
+        self._write_sources(
+            {
+                "version": 1,
+                "sources": [
+                    {
+                        "name": "skills-public",
+                        "git": "https://github.com/jonhill90/skills.git",
+                        "ref": "dc7989df24790858f510aa98f8f6d03ca0c48435",
+                        "skills_path": "skills",
+                    }
+                ],
+            }
         )
         self.assertEqual(validator.validate_skill_source_pins(self.root), [])
 
     def test_branch_pinned_dependency_is_an_error(self) -> None:
-        self._write_apm_yml(
-            "name: agent-dotfiles\n"
-            "version: 0.1.0\n"
-            "dependencies:\n"
-            "  apm:\n"
-            "    - git: https://github.com/jonhill90/skills.git\n"
-            "      ref: main\n"
-            "      skills: [\"*\"]\n"
-            "      alias: skills-public\n"
+        self._write_sources(
+            {
+                "version": 1,
+                "sources": [
+                    {
+                        "name": "skills-public",
+                        "git": "https://github.com/jonhill90/skills.git",
+                        "ref": "main",
+                        "skills_path": "skills",
+                    }
+                ],
+            }
         )
         findings = validator.validate_skill_source_pins(self.root)
         self.assertTrue(findings)
         self.assertIn("skills-public", findings[0].message)
 
     def test_missing_ref_is_an_error(self) -> None:
-        self._write_apm_yml(
-            "name: agent-dotfiles\n"
-            "version: 0.1.0\n"
-            "dependencies:\n"
-            "  apm:\n"
-            "    - git: https://github.com/jonhill90/skills-private.git\n"
-            "      skills: [\"*\"]\n"
-            "      alias: skills-private\n"
+        self._write_sources(
+            {
+                "version": 1,
+                "sources": [
+                    {
+                        "name": "skills-public",
+                        "git": "https://github.com/jonhill90/skills.git",
+                        "skills_path": "skills",
+                    }
+                ],
+            }
         )
         findings = validator.validate_skill_source_pins(self.root)
         self.assertTrue(findings)
-        self.assertIn("skills-private", findings[0].message)
+        self.assertIn("skills-public", findings[0].message)
 
-    def test_dependency_without_skills_key_is_ignored(self) -> None:
-        # not a skill-bundle dependency, so no ref-pin requirement applies
-        self._write_apm_yml(
-            "name: agent-dotfiles\n"
-            "version: 0.1.0\n"
-            "dependencies:\n"
-            "  apm:\n"
-            "    - git: https://github.com/jonhill90/something-else.git\n"
-            "      ref: main\n"
-            "      alias: not-a-skill-bundle\n"
-        )
-        self.assertEqual(validator.validate_skill_source_pins(self.root), [])
-
-    def test_missing_apm_yml_is_an_error(self) -> None:
-        """#29 sweep: apm.yml is the only record of which skill-bundle
-        dependencies must be SHA-pinned (#9's reproducibility requirement).
-        Nothing else in this validator checks that apm.yml exists, so a
-        moved/renamed/lost apm.yml must fail closed, not report clean."""
+    def test_missing_sources_json_is_an_error(self) -> None:
         findings = validator.validate_skill_source_pins(self.root)
         self.assertTrue(findings)
         self.assertEqual(findings[0].level, "error")
 
-
-class RealApmYmlShapeTests(unittest.TestCase):
-    """#9 review: validate_skill_source_pins silently discovered zero
-    dependencies against the real apm.yml, because it has a comment block
-    ahead of each dependency entry and the parser's regex required each
-    entry to start immediately after the previous one. Every fixture above
-    is comment-free and passed anyway -- this class pins the parser to the
-    real, comment-bearing shape, including the actual committed file."""
-
-    # Byte-for-byte the shape actually committed at repo root: a multi-line
-    # comment block, then each dependency, repeated, then a shallower `mcp:`
-    # line that must terminate the block.
-    REAL_SHAPE = (
-        "name: agent-dotfiles\n"
-        "version: 0.1.0\n"
-        "description: >-\n"
-        "  Jon Hill's agent dotfiles.\n"
-        "dependencies:\n"
-        "  apm:\n"
-        "    # Candidate public skills collection (jonhill90/skills#127, not yet\n"
-        "    # merged). Pinned to that PR branch's head commit rather than the\n"
-        "    # branch name: a branch ref moves, and #9 requires a reproducible,\n"
-        "    # independently-verifiable pin. Bump this SHA (and re-verify) once\n"
-        "    # #127 merges to main, then again on every subsequent skill change.\n"
-        "    - git: https://github.com/jonhill90/skills.git\n"
-        "      ref: 069e2c475e875be1c23a31e7f5da08ffd58d655a\n"
-        "      skills: [\"*\"]\n"
-        "      alias: skills-public\n"
-        "    # Private companion collection (#9). Pinned the same way. Currently\n"
-        "    # carries one harmless, non-rostered fixture (source-probe) proving\n"
-        "    # authenticated resolution; see skills-private's own PR.\n"
-        "    - git: https://github.com/jonhill90/skills-private.git\n"
-        "      ref: b203b1ebf2c2eb35808443ba76cd22aadecf76e7\n"
-        "      skills: [\"*\"]\n"
-        "      alias: skills-private\n"
-        "  mcp: []\n"
-    )
-
-    def setUp(self) -> None:
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
-
-    def test_discovers_both_aliases_through_the_comment_blocks(self) -> None:
-        (self.root / "apm.yml").write_text(self.REAL_SHAPE, encoding="utf-8")
-        deps = validator.parse_skill_source_dependencies(self.root)
-        self.assertEqual(
-            {d["alias"] for d in deps}, {"skills-public", "skills-private"}
-        )
-        by_alias = {d["alias"]: d for d in deps}
-        self.assertEqual(
-            by_alias["skills-public"]["ref"],
-            "069e2c475e875be1c23a31e7f5da08ffd58d655a",
-        )
-        self.assertEqual(
-            by_alias["skills-private"]["ref"],
-            "b203b1ebf2c2eb35808443ba76cd22aadecf76e7",
-        )
-
-    def test_sha_pinned_real_shape_has_no_findings(self) -> None:
-        (self.root / "apm.yml").write_text(self.REAL_SHAPE, encoding="utf-8")
-        self.assertEqual(validator.validate_skill_source_pins(self.root), [])
-
-    def test_branch_pinned_real_shape_is_still_caught(self) -> None:
-        bad = self.REAL_SHAPE.replace(
-            "ref: b203b1ebf2c2eb35808443ba76cd22aadecf76e7", "ref: main"
-        )
-        (self.root / "apm.yml").write_text(bad, encoding="utf-8")
-        findings = validator.validate_skill_source_pins(self.root)
-        self.assertTrue(findings)
-        self.assertIn("skills-private", findings[0].message)
-
-    def test_against_the_actual_committed_apm_yml(self) -> None:
-        # No fixture at all -- the real file, comments and all. This is
-        # the test that would have caught the silent false negative.
+    def test_against_the_actual_committed_sources_json(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
         deps = validator.parse_skill_source_dependencies(repo_root)
-        self.assertEqual(
-            {d["alias"] for d in deps}, {"skills-public", "skills-private"}
-        )
+        self.assertTrue(deps)
+        names = {d["name"] for d in deps}
+        self.assertIn("skills-public", names)
         for dep in deps:
-            self.assertRegex(dep["ref"], r"^[0-9a-fA-F]{40}$")
+            self.assertRegex(str(dep["ref"]), r"^[0-9a-fA-F]{40}$")
         self.assertEqual(validator.validate_skill_source_pins(repo_root), [])
 
 
@@ -1147,7 +1060,7 @@ class SkillBenchTests(unittest.TestCase):
 
     def test_orphaned_skill_is_reported(self) -> None:
         # Test 1: present in skills/, absent from both roster and bench.
-        skills = sorted(validator.DEFAULT_APM_SKILLS)
+        skills = sorted(validator.DEFAULT_SKILLS)
         self.write_roster("\n".join(skills) + "\n")
         self.make_skill_dir("orphan-skill")
         for name in skills:
@@ -1162,7 +1075,7 @@ class SkillBenchTests(unittest.TestCase):
         # PR #185 review, blocking finding: no local skills/ (the normal
         # state of this repo since #9) must produce a warning Finding, not
         # a silent []  indistinguishable from "checked, found no orphans".
-        skills = sorted(validator.DEFAULT_APM_SKILLS)
+        skills = sorted(validator.DEFAULT_SKILLS)
         self.write_roster("\n".join(skills) + "\n")
         findings = validator.validate_skill_roster_delta(self.root)
         self.assertEqual(len(findings), 1, f"expected one warning: {findings}")
@@ -1172,7 +1085,7 @@ class SkillBenchTests(unittest.TestCase):
     def test_benched_skill_is_not_reported(self) -> None:
         # Test 2 (part 1): a benched skill with a reason is not flagged
         # as orphaned.
-        skills = sorted(validator.DEFAULT_APM_SKILLS)
+        skills = sorted(validator.DEFAULT_SKILLS)
         self.write_roster(
             "\n".join(skills) + "\n\n[benched]\nbenched-skill  # reason here\n"
         )
@@ -1186,7 +1099,7 @@ class SkillBenchTests(unittest.TestCase):
 
     def test_empty_bench_reason_fails(self) -> None:
         # Test 2 (part 2): a bench entry without a reason is itself an error.
-        skills = sorted(validator.DEFAULT_APM_SKILLS)
+        skills = sorted(validator.DEFAULT_SKILLS)
         self.write_roster(
             "\n".join(skills) + "\n\n[benched]\nbenched-skill\n"
         )
@@ -1200,7 +1113,7 @@ class SkillBenchTests(unittest.TestCase):
         )
 
     def test_benched_and_rostered_is_a_contradiction(self) -> None:
-        skills = sorted(validator.DEFAULT_APM_SKILLS)
+        skills = sorted(validator.DEFAULT_SKILLS)
         name = skills[0]
         self.write_roster(
             "\n".join(skills) + f"\n\n[benched]\n{name}  # reason\n"
@@ -1214,7 +1127,7 @@ class SkillBenchTests(unittest.TestCase):
     def test_benched_section_is_not_installed(self) -> None:
         # A [benched] header must never behave like a harness section --
         # roster_union() must not fold its members into the install set.
-        skills = sorted(validator.DEFAULT_APM_SKILLS)
+        skills = sorted(validator.DEFAULT_SKILLS)
         self.write_roster(
             "\n".join(skills) + "\n\n[benched]\nbenched-skill  # reason\n"
         )
@@ -1222,17 +1135,14 @@ class SkillBenchTests(unittest.TestCase):
 
         self.assertNotIn("benched-skill", roster_union(self.root))
 
-    def test_benched_skills_are_not_in_default_apm_package(self) -> None:
-        # Test 3: existing roster validation is unchanged -- a benched
-        # skill must not be treated as part of the default package, and
-        # validate_apm_skill_roster must keep rejecting foreign names.
-        skills = sorted(validator.DEFAULT_APM_SKILLS)
+    def test_benched_skills_are_not_in_default_package(self) -> None:
+        skills = sorted(validator.DEFAULT_SKILLS)
         self.write_roster(
             "\n".join(skills) + "\n\n[benched]\nverify-the-instrument  # reason\n"
         )
         findings = [
             f
-            for f in validator.validate_apm_skill_roster(self.root)
+            for f in validator.validate_skill_roster(self.root)
             if f.level == "error"
         ]
         self.assertEqual(
@@ -1240,9 +1150,9 @@ class SkillBenchTests(unittest.TestCase):
         )
 
         self.write_roster(
-            "\n".join(sorted(validator.DEFAULT_APM_SKILLS | {"not-a-real-skill"}))
+            "\n".join(sorted(validator.DEFAULT_SKILLS | {"not-a-real-skill"}))
         )
-        findings = validator.validate_apm_skill_roster(self.root)
+        findings = validator.validate_skill_roster(self.root)
         self.assertTrue(
             any(
                 "unexpected default-package skills: not-a-real-skill" in f.message

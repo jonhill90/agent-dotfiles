@@ -1,22 +1,16 @@
 #!/usr/bin/env python3
-"""agent-dotfiles sync wrapper — everything APM does not own (SPEC §7).
+"""agent-dotfiles native sync engine (pure Python 3 stdlib).
 
 Commands:
-  apply   preflight -> apm install -g -> teardown -> Pi projection ->
-          settings merges -> mcp merge -> state file
+  apply   fetch SHA-pinned sources -> sync canonical ~/.agents/skills ->
+          symlink harness skill dirs (preserving foreign skills) ->
+          compile global instructions + overlays -> teardown unused roots ->
+          git commit-msg hook -> settings merges -> mcp merge -> state file
   status  report managed surfaces vs recorded state
-  doctor  environment checks (CLIs, env vars, root-file ownership)
-  remove  reverse everything recorded in state
+  doctor  environment checks (git CLI, pinned sources, hooks, root files, MCP)
+  remove  reverse only what sync recorded in state (preserving foreign files)
 
 Python 3 stdlib only. Idempotent throughout.
-
-Split by responsibility across sync_*.py modules (agent-dotfiles#335, follow-
-up to #332's test split). This file is the composition root: every public
-name the old single 2141-line module exposed is still importable from here
-under its original name, and `Sync` is still one class assembled from
-per-responsibility mixins so every method keeps its original signature and
-`self` access to the others. Behaviour-preserving -- no new features, no
-signature changes.
 """
 
 from __future__ import annotations
@@ -29,19 +23,22 @@ from pathlib import Path
 
 from sync_constants import (  # noqa: F401 -- re-exported for callers/tests
     ABSENT,
-    APM_MARKER,
+    ALL_HARNESSES,
     CODEX_MCP_BEGIN,
     CODEX_MCP_END,
     CODEX_SKILLS_BEGIN,
     CODEX_SKILLS_END,
-    COMPILED_ROOT_FILES,
     HARNESS_ROOT_FILES,
+    HARNESS_SKILL_DIRS,
+    HEADLESS_EXCLUDED_CLAUDE_PLUGINS,
     MANAGED_ROOT_FILES,
     NEUTRAL_HARNESSES,
     OVERLAY_BEGIN,
     OVERLAY_END,
     OVERLAY_FILES,
-    SOURCE_BLOCK_RE,
+    PROFILE_HARNESSES,
+    PROFILES,
+    SHA_RE,
     SYNC_MARKER,
     UNUSED_ROOT_FILES,
 )
@@ -59,7 +56,6 @@ from sync_skills import (  # noqa: F401 -- re-exported for callers/tests
     SKILL_MODIFIERS,
     _parse_skill_roster,
     _split_modifier,
-    apm_dependency_block,
     benched_skills,
     claude_skill_overrides,
     codex_disabled_skills,
@@ -67,22 +63,18 @@ from sync_skills import (  # noqa: F401 -- re-exported for callers/tests
     declared_skill_source_pins,
     load_default_skills,
     load_skill_roster,
+    load_sources_manifest,
     neutral_union,
     pi_disabled_skills,
     roster_union,
     skill_modifiers,
-    skill_source_aliases,
+    skill_source_names,
 )
-from sync_manifest import (  # noqa: F401 -- re-exported for callers/tests
-    basename_collisions,
-    parse_global_local_packages,
-    stale_global_registration,
-)
-from sync_core import SyncCoreMixin
+from sync_sources import SourcesMixin, read_git_head  # noqa: F401
+from sync_core import SyncCoreMixin, default_profile  # noqa: F401
 from sync_git_hooks import GitHooksMixin
 from sync_pi import PiMixin
 from sync_root_files import RootFilesMixin
-from sync_skill_backup import SkillBackupConflict, SkillBackupMixin  # noqa: F401
 from sync_settings_merge import SettingsMergeMixin
 from sync_mcp import McpMixin
 from sync_commands import CommandsMixin
@@ -90,46 +82,49 @@ from sync_commands import CommandsMixin
 
 class Sync(
     SyncCoreMixin,
+    SourcesMixin,
     GitHooksMixin,
     PiMixin,
     RootFilesMixin,
-    SkillBackupMixin,
     SettingsMergeMixin,
     McpMixin,
     CommandsMixin,
 ):
-    """Everything this wrapper owns (SPEC §7), assembled from the
-    responsibility mixins in sync_*.py. See each mixin's module docstring
-    for what it owns; this class adds nothing of its own beyond composing
-    them into the single object `apply`/`status`/`doctor`/`remove` share."""
+    """Native multi-harness sync engine assembled from responsibility mixins."""
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["apply", "status", "doctor", "remove"])
     parser.add_argument(
-        "--no-apm", action="store_true", help="skip apm install/uninstall"
+        "--dry-run",
+        action="store_true",
+        help="preview planned changes without writing or deleting files",
     )
     parser.add_argument(
-        "--recover-skills-backup",
-        action="store_true",
-        help=(
-            "restore a .bak left by an interrupted apply (last-known-good "
-            "wins), then exit -- does not run apm install/compile"
-        ),
+        "--profile",
+        choices=sorted(PROFILES),
+        default=None,
+        help="machine profile (default: auto-detected from OS — mac on macOS, jumpbox on Linux)",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--skip-fetch",
+        action="store_true",
+        help="skip git fetch and canonical skill copy (apply config/instructions/links only)",
+    )
+    args = parser.parse_args(argv)
 
-    syncer = Sync(repo_root=Path(__file__).resolve().parents[1])
-    if args.command == "apply" and args.recover_skills_backup:
-        return syncer.recover_skills_backup()
+    syncer = Sync(
+        repo_root=Path(__file__).resolve().parents[1],
+        profile=args.profile,
+    )
     if args.command == "apply":
-        return syncer.apply(no_apm=args.no_apm)
+        return syncer.apply(dry_run=args.dry_run, skip_fetch=args.skip_fetch)
     if args.command == "status":
         return syncer.status()
     if args.command == "doctor":
         return syncer.doctor(env=dict(os.environ))
-    return syncer.remove(no_apm=args.no_apm)
+    return syncer.remove(dry_run=args.dry_run)
 
 
 if __name__ == "__main__":

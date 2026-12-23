@@ -1,8 +1,4 @@
-"""General-purpose helpers used across the sync.py split (agent-dotfiles#335).
-
-Split out of the former scripts/sync.py (2141 lines). Pure move -- no
-behaviour change from the original module.
-"""
+"""General-purpose helpers used across the sync modules."""
 
 from __future__ import annotations
 
@@ -37,15 +33,10 @@ def strip_frontmatter(text: str) -> str:
 
 def resolve_hook_commands(hooks_block: dict, repo: Path) -> dict:
     """Rewrite `"command": "hooks/<script>"` entries in a Claude Code hooks
-    block to this repo's absolute path (agent-dotfiles#276). The fragment
-    checked into settings/claude/settings.json stays repo-relative and
-    portable; only the live ~/.claude/settings.json this writes needs an
-    absolute path, because Claude Code invokes hook commands from whatever
-    cwd the session is in, not from the repo root.
-
-    A command that does not start with "hooks/" is left untouched -- this
-    only owns paths into this repo's own hooks/ directory, never a hook a
-    user or another package declared.
+    block to this repo's absolute path. The fragment checked into
+    settings/claude/settings.json stays repo-relative and portable; only the
+    live ~/.claude/settings.json needs an absolute path because Claude Code
+    invokes hook commands from whatever cwd the session is in.
     """
     resolved = json.loads(json.dumps(hooks_block))  # deep copy, JSON-safe
     for entries in resolved.values():
@@ -82,8 +73,9 @@ def _description_of(skill_md: Path) -> str:
 def overlay_body(repo: Path, harness: str) -> str:
     """An overlay's content, or "" when it is a placeholder.
 
-    A file that only documents why it is empty must not produce a block --
-    `claude-code.md` is deliberately empty and says so at length.
+    Strips HTML comments and top-level `# Title` headings while preserving
+    `##` subsections and body prose. A file that documents itself as
+    intentionally empty produces no block.
     """
     name = OVERLAY_FILES.get(harness)
     if not name:
@@ -92,10 +84,11 @@ def overlay_body(repo: Path, harness: str) -> str:
     if not path.is_file():
         return ""
     raw = re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S)
-    lines = [
-        line for line in raw.splitlines()
-        if line.strip() and not line.startswith("#")
-    ]
+    lines: list[str] = []
+    for line in raw.splitlines():
+        if re.match(r"^#\s+", line):
+            continue
+        lines.append(line)
     body = "\n".join(lines).strip()
     if not body or "intentionally empty" in body.lower():
         return ""
