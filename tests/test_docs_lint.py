@@ -350,7 +350,7 @@ class StructuredDocs(unittest.TestCase):
             (root / "docs" / "runbooks").mkdir(parents=True)
             bad = VALID_RUNBOOK.replace(
                 "   why: confirms behavior.",
-                "   ~~~text\n   why: fake inside fence\n   ~~~",
+                "   ~~~text\n   ~~~ ~\n   why: fake inside fence\n   ~~~ ~\n   ~~~",
             )
             (root / "docs" / "runbooks" / "verify-sample.md").write_text(bad)
             violations = m.check_structured_docs(root)

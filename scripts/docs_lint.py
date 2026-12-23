@@ -159,7 +159,7 @@ def _strip_fenced_blocks(text: str) -> str:
             out.append(line)
         else:
             stripped = line.lstrip(" \t")
-            if stripped.startswith(fence_char * fence_len) and not stripped.strip(fence_char + " \t"):
+            if re.fullmatch(rf"{re.escape(fence_char)}{{{fence_len},}}[ \t]*", stripped):
                 fence_char = ""
                 fence_len = 0
     return "\n".join(out)

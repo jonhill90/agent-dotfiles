@@ -41,10 +41,11 @@ they appear in all capitals.
    deployment policy in its own project and keep employer-specific material out
    of this repository.
 6. **Eval repository boundary.** Behavioral scenarios, counter-scenarios,
-   harness runners, transcripts, and eval scoring tools live in the private
-   `jonhill90/agent-evals` repository (#10). This repository retains only the
-   narrow static-context checks `scripts/measure_e15.py` and
-   `scripts/measure_context.py`.
+   harness runners, results and transcripts, scoring and arming tools, and eval
+   methodology belong to the private `jonhill90/agent-evals` repository (#10).
+   This repository retains only the narrow release/compatibility checks it needs
+   for its own deployed static-context budget: `scripts/measure_e15.py`,
+   `scripts/measure_context.py`, and their tests.
 7. **Provenance ledger stays canonical here.**
    `docs/reference/provenance-manifest.md` remains in this repository because
    `validate_roster_credit` in `scripts/validate_repository.py` is its live
