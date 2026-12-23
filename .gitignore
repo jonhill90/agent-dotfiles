@@ -1,5 +1,4 @@
-# APM (generated)
-apm_modules/
+# Build artifacts
 build/
 
 # Local environment

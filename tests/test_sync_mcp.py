@@ -22,7 +22,7 @@ import sync  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sync_helpers import APM_MARKER, SyncTestCase, make_repo  # noqa: E402
+from sync_helpers import SyncTestCase  # noqa: E402
 
 
 class McpMergeTests(SyncTestCase):
@@ -81,7 +81,7 @@ class McpMergeTests(SyncTestCase):
 
     def test_apply_runs_mcp_merge(self) -> None:
         self.write_fragment({"deepwiki": {"type": "http", "url": "https://dw"}})
-        self.syncer.apply(no_apm=True)
+        self.syncer.apply(skip_fetch=True)
         merged = json.loads((self.home / ".claude.json").read_text())
         self.assertIn("deepwiki", merged["mcpServers"])
 
@@ -103,8 +103,8 @@ class McpMergeTests(SyncTestCase):
                 }
             )
         )
-        self.syncer.apply(no_apm=True)
-        self.syncer.remove(no_apm=True)
+        self.syncer.apply(skip_fetch=True)
+        self.syncer.remove()
         restored = json.loads(live.read_text())
         self.assertEqual(
             restored["mcpServers"],
@@ -115,9 +115,9 @@ class McpMergeTests(SyncTestCase):
         self.write_fragment({"deepwiki": {"type": "http", "url": "https://dw"}})
         live = self.home / ".claude.json"
         live.write_text(json.dumps({"mcpServers": {}}))
-        self.syncer.apply(no_apm=True)
-        self.syncer.apply(no_apm=True)
-        self.syncer.remove(no_apm=True)
+        self.syncer.apply(skip_fetch=True)
+        self.syncer.apply(skip_fetch=True)
+        self.syncer.remove()
         self.assertEqual(json.loads(live.read_text()), {"mcpServers": {}})
 
     def test_doctor_warns_on_unset_mcp_env_var(self) -> None:
@@ -141,7 +141,7 @@ class McpMergeTests(SyncTestCase):
 
     def test_status_flags_declared_server_missing_from_live(self) -> None:
         self.write_fragment({"deepwiki": {"type": "http", "url": "https://dw"}})
-        self.syncer.apply(no_apm=True)
+        self.syncer.apply(skip_fetch=True)
         live = self.home / ".claude.json"
         live.write_text(json.dumps({"mcpServers": {}}))
         self.assertEqual(self.syncer.status(), 1)
@@ -229,7 +229,7 @@ class CodexMcpTests(SyncTestCase):
     def test_remove_strips_block_only(self) -> None:
         self.syncer.merge_codex_mcp()
         self.syncer.save_state()
-        self.syncer.remove(no_apm=True)
+        self.syncer.remove()
         text = self.config.read_text()
         self.assertIn('model = "gpt"', text)
         self.assertIn("[mcp_servers.node_repl]", text)
@@ -267,13 +267,13 @@ class CopilotMcpTests(SyncTestCase):
         self.assertFalse(self.mcp_config.exists())
 
     def test_remove_restores_previous(self) -> None:
-        self.syncer.apply(no_apm=True)
+        self.syncer.apply(skip_fetch=True)
         self.assertTrue(self.mcp_config.is_file())
-        self.syncer.remove(no_apm=True)
+        self.syncer.remove()
         merged = json.loads(self.mcp_config.read_text())
         self.assertNotIn("deepwiki", merged["mcpServers"])
 
     def test_status_flags_missing_copilot_server(self) -> None:
-        self.syncer.apply(no_apm=True)
+        self.syncer.apply(skip_fetch=True)
         self.mcp_config.write_text(json.dumps({"mcpServers": {}}))
         self.assertEqual(self.syncer.status(), 1)

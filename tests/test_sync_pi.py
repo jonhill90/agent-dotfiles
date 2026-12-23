@@ -1,20 +1,9 @@
-"""Tests for the pi harness projection and its skill denylist.
-
-Split out of the former tests/test_sync.py (2969 lines, agent-dotfiles#331).
-Pure reorganisation -- no behaviour change.
-"""
+"""Tests for the pi harness projection and its skill denylist."""
 
 from __future__ import annotations
 
-import json
-import os
-import subprocess
 import sys
-import tempfile
-import tomllib
-import unittest
 from pathlib import Path
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -22,7 +11,7 @@ import sync  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sync_helpers import APM_MARKER, SyncTestCase, make_repo  # noqa: E402
+from sync_helpers import SyncTestCase  # noqa: E402
 
 
 class PiProjectionTests(SyncTestCase):
@@ -33,17 +22,8 @@ class PiProjectionTests(SyncTestCase):
         self.assertTrue(out.is_file())
 
     def test_apply_creates_neutral_skills_dir(self) -> None:
-        self.syncer.apply(no_apm=True)
+        self.syncer.apply(skip_fetch=True)
         self.assertTrue((self.home / ".agents" / "skills").is_dir())
-
-    def test_apply_mirrors_claude_skills_into_empty_neutral_path(self) -> None:
-        src = self.home / ".claude" / "skills" / "github-cli"
-        src.mkdir(parents=True)
-        (src / "SKILL.md").write_text("---\nname: github-cli\n---\nbody\n")
-        self.syncer.apply(no_apm=True)
-        mirrored = self.home / ".agents" / "skills" / "github-cli"
-        self.assertTrue(mirrored.is_symlink() or mirrored.is_dir())
-        self.assertTrue((mirrored / "SKILL.md").is_file())
 
     def test_projects_core_plus_overlay_when_pi_present(self) -> None:
         (self.home / ".pi" / "agent").mkdir(parents=True)
@@ -65,6 +45,7 @@ class PiProjectionTests(SyncTestCase):
         target.write_text("my own pi instructions\n")
         self.syncer.project_pi()
         self.assertEqual(target.read_text(), "my own pi instructions\n")
+
 
 class PiSkillDenylistTests(SyncTestCase):
     """Pi's Tier B lever is a `skills` denylist in ~/.pi/agent/settings.json,

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "name": "skills-public",
+      "git": "https://github.com/jonhill90/skills.git",
+      "ref": "dc7989df24790858f510aa98f8f6d03ca0c48435",
+      "skills_path": "skills"
+    }
+  ]
+}

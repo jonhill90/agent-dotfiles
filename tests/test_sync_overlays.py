@@ -22,7 +22,7 @@ import sync  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sync_helpers import APM_MARKER, SyncTestCase, make_repo  # noqa: E402
+from sync_helpers import SyncTestCase  # noqa: E402
 
 
 class HarnessOverlayTests(SyncTestCase):

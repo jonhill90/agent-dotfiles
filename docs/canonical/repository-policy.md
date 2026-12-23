@@ -9,12 +9,12 @@ knowledge_status: canonical
 
 `agent-dotfiles` is Jon's versioned personal harness for AI coding agents —
 dotfiles for agents. It owns canonical instructions, hooks, agents,
-settings, MCP declarations, install/sync behavior, and the skill *roster*
+settings, MCP declarations, native install/sync behavior (`scripts/sync.py`),
+SHA-pinned skill sources (`sources.json`), and the skill *roster*
 (`settings/default-skills.txt`). Skill content is not vendored here: it is
-declared as two pinned `apm.yml` dependencies on `jonhill90/skills`
-(public) and `jonhill90/skills-private` (private, authenticated) — see
-"Skill Sources" in `README.md` (#9). Product requirements live in
-`docs/PRD.md`; the technical design in `docs/SPEC.md`.
+declared in `sources.json` pinned to immutable 40-character commit SHAs on
+`jonhill90/skills` — see "Skill Sources" in `README.md` (#9). Product
+requirements live in `docs/PRD.md`; the technical design in `docs/SPEC.md`.
 
 This file is the shared repository policy. `CLAUDE.md` and
 `.github/copilot-instructions.md` are committed **symlinks** to it, so each
@@ -23,19 +23,12 @@ other two follow with no sync step.
 
 ## Product Boundaries
 
-- Skill content lives in `jonhill90/skills` (public) or
-  `jonhill90/skills-private` (private) — this repository declares them as
-  pinned dependencies and rosters names, it does not vendor a `skills/`
-  directory (#9).
-- The *global* `~/.apm/apm.yml` (distinct from this repo's own `apm.yml`)
-  can carry stale local-package registrations, and basename collisions
-  between them, from any machine's history — not just this repo's.
-  `apply()` fails closed on both; `status`/`doctor` name every stale path
-  and every colliding group. **Manifest identity is full-path; the local
-  cache and compiled `apm:source` markers are basename-only** — a single
-  `apm uninstall -g <path>` is never isolated recovery when a basename
-  collision is reported. See README.md's "Stale Global Registrations and
-  Recovery" (#14, #15) for the group-level recovery workflow.
+- Skill content lives in `jonhill90/skills` — this repository declares
+  SHA-pinned git sources in `sources.json` and rosters names, it does not
+  vendor a `skills/` directory (#9).
+- Native sync (`scripts/sync.py`) manages only skills in `settings/default-skills.txt`
+  and root files carrying `SYNC_MARKER`; foreign/external skills and
+  hand-authored root files are strictly preserved.
 - Keep canonical content out of harness-owned directories.
 - Treat `.claude/` and `.github/` as repo-development configuration or
   repository automation; other harness-owned directories must not
@@ -60,19 +53,15 @@ other two follow with no sync step.
 ## Canonical Layout
 
 ```text
-apm.yml                  # APM package manifest — also declares the two pinned
-                         # skill-source dependencies (jonhill90/skills,
-                         # jonhill90/skills-private), each ref pinned to a SHA
-apm.lock.yaml            # resolved commit + content hash per dependency
-.apm/                    # APM source tree — symlinks into the canonical dirs
+sources.json             # SHA-pinned git skill sources (pure stdlib JSON)
 instructions/
   global.instructions.md # canonical global agent instructions (≤200 lines)
-  overlays/              # per-harness additions, wrapper-projected
+  overlays/              # per-harness additions, natively compiled
 agents/
 hooks/                   # canonical hook scripts, harness-agnostic
-settings/                # wrapper-owned config fragments (claude, copilot, pi, mcp)
+settings/                # sync-managed config fragments (claude, copilot, pi, mcp)
   default-skills.txt     # skill roster, flat today; sync can scope it per
-                         # harness and enforces that on all four (SPEC §4.1)
+                         # harness and enforces that across harnesses
 docs/
 scripts/
 tests/                   # unittest suite for scripts/
@@ -82,7 +71,7 @@ The tmux-lane supervisor core previously lived at `scripts/supervisor/` and
 `tests/supervisor/` here; it moved to `jonhill90/agent-supervisor` (private)
 in the Phase 1.5 split (#179).
 
-Projection is installer-owned (`apm install -g` + `scripts/sync.py apply`).
+Projection is owned natively by `scripts/sync.py apply`.
 The former committed symlink matrix (`.claude/skills`, `.codex/skills`, …)
 is retired; validation errors if any reappear.
 
@@ -114,9 +103,9 @@ file; `tests/test_instruction_globs.py` enforces it.
 **Rostering an existing skill happens here:**
 
 1. Add its name to `settings/default-skills.txt`.
-2. If it was just added upstream, bump that dependency's `ref:` in
-   `apm.yml` to the new commit — pinned refs never move on their own
-   (§9 reproducibility requirement; enforced by
+2. If it was just added upstream, bump that source's `ref` in
+   `sources.json` to the new 40-character commit SHA — pinned refs never move
+   on their own (#9 reproducibility requirement; enforced by
    `validate_skill_source_pins` in `scripts/validate_repository.py`).
 3. Run `python3 scripts/validate_repository.py` and
    `python3 -m unittest discover -s tests -v`.
@@ -210,22 +199,15 @@ Run before considering repository changes complete:
 
 ```bash
 python3 scripts/validate_repository.py
+python3 scripts/docs_lint.py
 python3 -m unittest discover -s tests -v
-apm lock -v          # resolves both pinned skill-source refs without deploying
 ```
 
-`npx skills add . --list` no longer applies here — this repository has no
-*tracked* `skills/` to enumerate (#9); it correctly reports "No skills
-found" in a checkout that has never resolved dependencies. That changes
-once `apm lock -v` or `apm install -g` has run: both materialize a local,
-gitignored `apm_modules/` at the repo root (per `apm.yml`'s `skills: ["*"]`
-pin on each dependency, currently 24 skills from `jonhill90/skills` plus 1
-fixture from `jonhill90/skills-private`), and `npx skills add .` walks
-into it and enumerates those — the full upstream set, not
-`settings/default-skills.txt`'s 13-name active roster. Read the roster
-file for what actually ships; treat `npx skills add . --list` output as
-"what's resolved on disk right now," not as this repository's roster
-(#264 step 5).
+`npx skills add . --list` does not apply here — this repository has no
+*tracked* `skills/` to enumerate (#9); skill content is fetched by
+`scripts/sync.py apply` from the SHA-pinned sources in `sources.json` into
+`~/.agent-dotfiles/sources/` and synced to `~/.agents/skills/`. Read
+`settings/default-skills.txt` for the active roster.
 Run language-specific tests when changing bundled scripts or tools.
 
 Citing a newly-opened issue by bare number (`#N`) in a tracked `.md` fails
@@ -293,10 +275,10 @@ Rules:
 
 ## Distribution
 
-- Use `npx skills` for individual skill discovery and installation.
-- Use APM as the sync backbone: the repo is an APM package installed at
-  user scope (`apm install -g`), with a thin wrapper for what APM does
-  not own (SPEC §7).
+- Use `npx skills` for individual project-local skill discovery and installation.
+- Use the native pure-stdlib sync engine (`scripts/sync.py apply`) backed by
+  SHA-pinned `sources.json` as the user-scope deployment backbone across
+  Antigravity, Claude Code, Codex, and Hermes.
 - Do not hand-maintain a growing matrix of harness skill copies.
 - Generated package or harness output must identify its canonical source.
 

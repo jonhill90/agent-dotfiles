@@ -22,7 +22,7 @@ import sync  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from sync_helpers import APM_MARKER, SyncTestCase, make_repo  # noqa: E402
+from sync_helpers import SyncTestCase  # noqa: E402
 
 
 class GitHooksInstallTests(SyncTestCase):
@@ -73,18 +73,7 @@ class GitHooksInstallTests(SyncTestCase):
         self.assertEqual(self._hooks_path(), str(custom))
 
     def test_apply_installs_hook(self) -> None:
-        def runner(cmd, check=False):
-            if cmd[0] == "apm":
-                class R:
-                    returncode = 0
-
-                return R()
-            return subprocess.run(
-                cmd, check=check, env={**os.environ, "HOME": str(self.home)}
-            )
-
-        self.syncer.runner = runner
-        code = self.syncer.apply()
+        code = self.syncer.apply(skip_fetch=True)
 
         self.assertEqual(code, 0)
         self.assertTrue((self.home / ".git-hooks" / "commit-msg").is_file())
