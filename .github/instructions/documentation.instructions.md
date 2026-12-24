@@ -10,7 +10,7 @@ Documentation under `docs/` follows the kind-based `D-0012` layout enforced by
 
 ## Placement by Kind
 
-- Directly under `docs/`: only `README.md`, `PRD.md`, and `SPEC.md`.
+- Directly under `docs/`: only `README.md` and `PRD.md`.
 - `docs/decisions/NNNN-<slug>.md`: MADR 4 decision records (`D-NNNN`), including `### Exit path`.
 - `docs/standards/NNNN-<slug>.md`: Living rules in force (`STD-NNNN`) using BCP 14 key words with `## Rules` and `## Verification`.
 - `docs/reference/`: Living schemas, harness/profile contracts, and design references.

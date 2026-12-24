@@ -9,7 +9,7 @@ updated: 2026-09-06T23:27:40+00:00
 - **Status:** Approved v1 requirements — 2026-07-13
 - **Owner:** Jon Hill
 - **Successor to:** `skills` repository identity (rename in place, history preserved)
-- **Technical design:** [SPEC.md](SPEC.md)
+- **Technical design:** [Phase 1 spec](specs/0001-phase-1-bootstrap-and-layer-architecture.md)
 
 ## Problem
 
@@ -264,7 +264,7 @@ private repository jonhill90/agent-evals, evidence unavailable publicly.
 | Decision | Choice |
 |---|---|
 | Tracker | GitHub Issues on this repository. `gh` is already the canonical CLI and needs no credential a machine does not already have; conventions in [work-tracking.md](reference/work-tracking.md) |
-| Canonical vs tracked | `docs/SPEC.md` §11–§13 and the provenance manifest stay canonical. Issues cite sections rather than restating them; the SPEC wins on disagreement |
+| Canonical vs tracked | `docs/specs/0001-phase-1-bootstrap-and-layer-architecture.md` §11–§13 and the provenance manifest stay canonical. Issues cite sections rather than restating them; the SPEC wins on disagreement |
 | What earns an issue | Open work, and parked decisions whose revisit trigger would otherwise never fire. Not finished work — git and the manifest own history |
 | Rubric bypass, recorded | Neither this tracker nor the one it replaced was scored against `tests/evals/acceptance/`, though comparable check files exist for both. This decision is therefore weaker than the rows around it and is the one most open to revisiting on evidence |
 
@@ -307,16 +307,16 @@ of the conclusions.
 
 Design context recovered from the Codex rollout at 2026-08-09T16:33Z and
 re-raised by Jon on 2026-08-10 (`jonhill90/agent-dotfiles#23`); the
-mechanism-side counterpart of this decision is recorded in `docs/SPEC.md`
+mechanism-side counterpart of this decision is recorded in `docs/specs/0001-phase-1-bootstrap-and-layer-architecture.md`
 §15. **Moved (Phase 1.5 split, #179, 2026-08-12):** the supervisor and lane
 code this decision governs moved to `jonhill90/agent-supervisor` (private);
 the decision itself is still accurate and stays canonical here, but the
 "core" and "lane" it refers to are that repository's code now, not this
-one's — see the note on `docs/SPEC.md` §15.
+one's — see the note on `docs/specs/0001-phase-1-bootstrap-and-layer-architecture.md` §15.
 
 | Decision | Choice |
 |---|---|
 | Frame | ACP (Agent Client Protocol), not A2A. ACP is LSP-like: a client drives a coding agent over structured messages, the same shape as an editor driving a language server. A2A is agent-to-agent service messaging — a different and heavier problem |
 | Why the frame matters | It decides what gets built: under ACP the supervisor is a client and each lane is an agent behind a protocol; under A2A the project would end up standing up services |
 | Standing rule | Do not build an A2A service merely to wrap a local CLI. A local process driven over stdio does not need a network service in front of it — if a proposal ends with "and then it listens on a port," re-read this rule |
-| Boundary | ACP is a transport adapter behind the portable core, not a replacement for it — the core keeps owning the ledger, ownership-safe transitions, assignment gating, and attention (`docs/SPEC.md` §15) |
+| Boundary | ACP is a transport adapter behind the portable core, not a replacement for it — the core keeps owning the ledger, ownership-safe transitions, assignment gating, and attention (`docs/specs/0001-phase-1-bootstrap-and-layer-architecture.md` §15) |

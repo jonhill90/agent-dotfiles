@@ -107,7 +107,7 @@ Behavioral evals live in the private `jonhill90/agent-evals` repository.
 | Kind | Entry |
 |---|---|
 | Docs map | [docs/README.md](docs/README.md) |
-| Product & technical spec | [docs/PRD.md](docs/PRD.md) · [docs/SPEC.md](docs/SPEC.md) |
+| Product & technical spec | [docs/PRD.md](docs/PRD.md) · [docs/specs/](docs/specs/README.md) |
 | Architecture decisions (MADR 4) | [docs/decisions/README.md](docs/decisions/README.md) |
 | Repository standards | [docs/standards/README.md](docs/standards/README.md) |
 | System & sync reference | [docs/reference/README.md](docs/reference/README.md) |

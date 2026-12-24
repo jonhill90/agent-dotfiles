@@ -4,9 +4,9 @@
 runbook structure). Four hard-fail rules, pure Python 3 stdlib:
 
   1. Kind-based docs/ layout: directly under docs/, only living entry points
-     on ROOT_ALLOWLIST (README.md, PRD.md, SPEC.md) are allowed, and every
-     subdirectory must be in CLASSIFIED_SUBDIRS (decisions, standards,
-     reference, runbooks), each containing a README.md index. Forbidden
+     on ROOT_ALLOWLIST (README.md, PRD.md) are allowed, and every
+     subdirectory must be in CLASSIFIED_SUBDIRS (decisions, specs,
+     standards, reference, runbooks), each containing a README.md index. Forbidden
      folders (canonical, plans, playbooks, how-to, tutorials, evidence, adr,
      historical, corpus, research) and unclassified loose files fail loudly.
   2. No state files (.json / .jsonl) anywhere under docs/, recursively.
@@ -40,11 +40,11 @@ REPO = Path(__file__).resolve().parents[1]
 ROOT_ALLOWLIST = {
     "README.md": "canonical map of all documentation by kind",
     "PRD.md": "living product requirements document",
-    "SPEC.md": "living technical specification",
 }
 
 CLASSIFIED_SUBDIRS = {
     "decisions",
+    "specs",
     "standards",
     "reference",
     "runbooks",
@@ -52,6 +52,7 @@ CLASSIFIED_SUBDIRS = {
 
 REQUIRED_INDEX_SUBDIRS = {
     "decisions",
+    "specs",
     "standards",
     "reference",
     "runbooks",

@@ -71,14 +71,14 @@ tests/                    # offline unittest suite
 docs/
   README.md               # canonical map of docs by kind
   PRD.md                  # living product requirements
-  SPEC.md                 # living technical specification
+  specs/                  # frozen historical technical specs (NNNN-slug.md)
   decisions/              # frozen MADR 4 records (D-NNNN)
   standards/              # living rules in force now (STD-NNNN)
   reference/              # living system, schema, profile, and design reference
   runbooks/               # living step-by-step operational procedures
 ```
 
-- Directly under `docs/`, ONLY `README.md`, `PRD.md`, and `SPEC.md` are
+- Directly under `docs/`, ONLY `README.md` and `PRD.md` are
   permitted.
 - `docs/` MUST NOT contain `plans/`, `playbooks/`, `how-to/`, `tutorials/`,
   `evidence/`, `adr/`, `canonical/`, `historical/`, `corpus/`, or `research/`

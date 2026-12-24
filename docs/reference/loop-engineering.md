@@ -28,7 +28,7 @@ source files.
 
 ## The estate's mechanism already, before any loop vocabulary
 
-`docs/SPEC.md` §14 and §15 are canonical and are cited, not restated, here.
+`docs/specs/0001-phase-1-bootstrap-and-layer-architecture.md` §14 and §15 are canonical and are cited, not restated, here.
 **Moved (Phase 1.5 split, #179, 2026-08-12):** the code implementing this
 mechanism — `scripts/supervisor/` and `tests/supervisor/` — moved to
 `jonhill90/agent-supervisor` (private); §14/§15's design decisions stay

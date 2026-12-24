@@ -9,7 +9,7 @@ whether a file is living documentation or a frozen record.
 | Path | Kind | Holds | Edited? |
 |---|---|---|---|
 | [`PRD.md`](PRD.md) | Product requirements | Vision, goals, non-goals, and new-machine success criteria | Living |
-| [`SPEC.md`](SPEC.md) | Technical specification | System architecture, static-context budgets, and evidence gates | Living |
+| [`specs/`](specs/README.md) | Specifications | Frozen historical technical specs (Phase 1 architecture, static-context budgets, evidence gates) | Frozen |
 | [`decisions/`](decisions/README.md) | Decision records (`D-NNNN`) | MADR 4 records explaining *why* foundational choices were made, with exit paths | Frozen (corrected in place with history in git) |
 | [`standards/`](standards/README.md) | Standards (`STD-NNNN`) | Binding repository rules in force now, using BCP 14 key words | Living |
 | [`reference/`](reference/README.md) | Reference | Exact schemas, profiles, harness targets, provenance ledger, and design docs | Living |
@@ -18,7 +18,7 @@ whether a file is living documentation or a frozen record.
 ## Layout Rules
 
 1. **No unclassified root files.** Directly under `docs/`, only `README.md`,
-   `PRD.md`, and `SPEC.md` are permitted.
+   and `PRD.md` are permitted.
 2. **Every active kind folder has a `README.md`** indexing its contents.
 3. **No forbidden folders.** Do not create `plans/`, `playbooks/`, `how-to/`,
    `tutorials/`, `evidence/`, `adr/`, or `canonical/` under `docs/`.

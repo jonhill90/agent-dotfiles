@@ -15,7 +15,7 @@ Read only the layer needed for the task:
 | FOSS-only, exit paths, public hygiene & recording figures | [STD-0002: FOSS and public hygiene](docs/standards/0002-free-and-open-source-and-public-hygiene.md) | Living |
 | Architecture decisions (MADR 4) | [docs/decisions/README.md](docs/decisions/README.md) | Frozen records |
 | Sync engine, `sources.json`, profiles & harnesses | [docs/reference/sync-and-profiles.md](docs/reference/sync-and-profiles.md) | Living |
-| Product requirements & technical spec | [docs/PRD.md](docs/PRD.md) · [docs/SPEC.md](docs/SPEC.md) | Living |
+| Product requirements & technical spec | [docs/PRD.md](docs/PRD.md) · [docs/specs/](docs/specs/README.md) | Living |
 | Provenance ledger, memory & work tracking | [docs/reference/README.md](docs/reference/README.md) | Living |
 | Step-by-step operational guides | [docs/runbooks/README.md](docs/runbooks/README.md) | Living |
 | Hook guards & settings fragments | [hooks/README.md](hooks/README.md) · [settings/README.md](settings/README.md) | Living |
