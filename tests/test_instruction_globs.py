@@ -102,7 +102,7 @@ class InstructionGlobTests(unittest.TestCase):
         files = tracked_files()
         self.assertEqual(matches("skills/**/*.md", files), [])
         self.assertNotEqual(matches("docs/**/*.md", files), [])
-        self.assertIn("docs/SPEC.md", matches("docs/**/*.md", files))
+        self.assertIn("docs/specs/0001-phase-1-bootstrap-and-layer-architecture.md", matches("docs/**/*.md", files))
 
 
 if __name__ == "__main__":

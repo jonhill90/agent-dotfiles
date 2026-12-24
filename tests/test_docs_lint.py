@@ -121,13 +121,12 @@ class UnclassifiedRootFiles(unittest.TestCase):
     def test_classified_tree_with_readme_indexes_is_clean(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            for sub in ("decisions", "standards", "reference", "runbooks"):
+            for sub in ("decisions", "specs", "standards", "reference", "runbooks"):
                 folder = root / "docs" / sub
                 folder.mkdir(parents=True)
                 (folder / "README.md").write_text(f"# {sub}\n")
             (root / "docs" / "README.md").write_text("# Docs\n")
             (root / "docs" / "PRD.md").write_text("# PRD\n")
-            (root / "docs" / "SPEC.md").write_text("# SPEC\n")
             self.assertEqual(m.check_unclassified_root_files(root), [])
 
     def test_loose_root_file_fails(self):

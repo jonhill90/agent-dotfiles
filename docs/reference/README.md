@@ -12,7 +12,7 @@ Central Hub `D-0012` rule 13):
 
 | Layer | What it answers | Where it lives |
 |---|---|---|
-| 1. Scope & requirements | What the harness is for and its static budgets | [`docs/PRD.md`](../PRD.md) · [`docs/SPEC.md`](../SPEC.md) |
+| 1. Scope & requirements | What the harness is for and its static budgets | [`docs/PRD.md`](../PRD.md) · [`docs/specs/`](../specs/README.md) |
 | 2. Standards | Binding repository rules in force now | [`docs/standards/`](../standards/README.md) |
 | 3. Architecture & schemas | How sync, profiles, harnesses, memory, and tracking work | This folder (`docs/reference/`) |
 | 4. Constraints & rationale | Why foundational choices were made and their exit paths | [`AGENTS.md`](../../AGENTS.md) · [`docs/decisions/`](../decisions/README.md) |

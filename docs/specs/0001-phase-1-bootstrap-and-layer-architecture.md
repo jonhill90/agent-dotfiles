@@ -6,6 +6,8 @@ updated: 2026-09-06T23:27:40+00:00
 
 # Technical Spec: agent-dotfiles
 
+> **Historical record (Phase 1, superseded):** the sync mechanism described here was replaced by the stdlib SHA-pinned sync; read [D-0001](../decisions/0001-retire-apm-and-use-sha-pinned-stdlib-skill-sync.md), [D-0002](../decisions/0002-use-canonical-agents-skills-root-with-profile-scoped-symlinks.md), and [sync and profiles](../reference/sync-and-profiles.md) for current behavior.
+
 - **Status:** Implemented v1.4 — 2026-07-26; status line refreshed
   2026-07-29. Codex and Copilot are first-class (P2-M3); per-harness
   roster scoping landed (P2-M4, §4.1); V9 and V10 resolved
@@ -19,8 +21,8 @@ updated: 2026-09-06T23:27:40+00:00
   (`name-only`) closed 2026-08-03. **Corrected 2026-08-23:** #5 (§6 budget
   blind spot), previously listed open here, closed 2026-08-11.
 - **Owner:** Jon Hill
-- **Inputs:** [PRD](PRD.md), [harness engineering](reference/harness-engineering.md),
-  and [memory](reference/memory.md). Behavioral evals' methodology now lives in
+- **Inputs:** [PRD](../PRD.md), [harness engineering](../reference/harness-engineering.md),
+  and [memory](../reference/memory.md). Behavioral evals' methodology now lives in
   `docs/evals.md` in the private repository jonhill90/agent-evals, evidence
   unavailable publicly. **Corrected 2026-08-23:** this previously cited
   dated research as preserved in git history at `106e69c`, `c089a95`,
@@ -28,7 +30,7 @@ updated: 2026-09-06T23:27:40+00:00
   resolves in this repository's current history (checked against a full
   fetch from `origin`, all refs). The underlying research is not
   recoverable from this repo as cited.
-- **Companion artifact:** [provenance manifest](reference/provenance-manifest.md) —
+- **Companion artifact:** [provenance manifest](../reference/provenance-manifest.md) —
   every adopt/adapt/author/reject decision in this spec is recorded there.
 - **Scope of this spec:** Phase 1 (v1) — Claude Code + Pi, all five layers
   plus memory tooling. The shared bootstrap core is accepted on isolated
@@ -62,7 +64,7 @@ agent-dotfiles repo
 Design rules, from the PRD and research:
 
 1. **APM is the backbone** (verified live; see
-   [harness-engineering.md](reference/harness-engineering.md)): user-scope install,
+   [harness-engineering.md](../reference/harness-engineering.md)): user-scope install,
    global compile
    with marker safety, lockfile + drift detection + content scanning come
    free. The wrapper is additive, not a fork — if APM gains a Pi target,
@@ -281,7 +283,7 @@ mechanism (§4.1) are unchanged and still live here.
 
 ### 3.6 Memory (tooling only)
 
-[Memory](reference/memory.md) owns the canonical INMAPS contract. The vault path is
+[Memory](../reference/memory.md) owns the canonical INMAPS contract. The vault path is
 `AGENT_MEMORY_VAULT`; content is personal, separate from Second Brain, and never
 synced by dotfiles. Read progressively from Start Here and the capped index.
 Ordinary writes use the reviewed tool: Inbox draft → ID-named stable note;
